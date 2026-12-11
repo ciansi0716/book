@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
   <title>家庭記帳</title>
   
-  <link rel="stylesheet" href="style.css?v=13live">
+  <link rel="stylesheet" href="style.css?v=14review">
 </head>
 <body>
 
@@ -231,7 +231,7 @@
   <!-- 新增/編輯管理項目 Modal -->
   <div id="manageItemModal" class="modal">
     <div class="modal-content">
-      <span class="close-btn" onclick="document.getElementById('manageItemModal').style.display='none'">&times;</span>
+      <span class="close-btn" onclick="document.getElementById('manageItemModal').style.display='none'">返回</span>
       <h2 style="margin-top:0;" id="manageModalTitle">新增項目</h2>
       <form id="manageItemForm">
         <input type="hidden" id="manageOperation"> <input type="hidden" id="manageType"> <input type="hidden" id="manageId"> 
@@ -247,7 +247,7 @@
   <!-- 存款餘額校正 Modal -->
   <div id="adjustBalanceModal" class="modal">
     <div class="modal-content">
-      <span class="close-btn" onclick="document.getElementById('adjustBalanceModal').style.display='none'">&times;</span>
+      <span class="close-btn" onclick="document.getElementById('adjustBalanceModal').style.display='none'">返回</span>
       <h2 style="margin-top:0;">校正實際帳戶餘額（含預留及存款）</h2>
       <div style="background:#f9f9f9; padding:10px; border-radius:6px; margin-bottom:15px; font-size:14px; color:#555;">
         <div>使用者：<span id="adjUserName" style="font-weight:bold; color:#333; font-size:16px;"></span></div>
@@ -283,7 +283,7 @@
 
 <div id="entryShell" hidden><div id="entryDialog" role="dialog" aria-modal="true" aria-labelledby="entryTitle"><div id="entryHead"><button type="button" id="entryBack">返回</button><strong id="entryTitle">新增記帳</strong><span id="entryStep"></span></div><div id="flowStrip" hidden><button type="button" data-flow="expense">支出</button><button type="button" data-flow="income">收入</button></div><div id="quickStrip" hidden></div><div id="entryKindRow"><div class="col"><label for="entryKind">交易類型</label><select id="entryKind" required></select></div><div class="col"><label for="entryDate">日期</label><input type="date" id="entryDate" required></div></div><div id="entryBody"><div id="addModal" class="modal">
     <div class="modal-content">
-      <span class="close-btn" id="closeModalBtn">&times;</span>
+      <span class="close-btn" id="closeModalBtn">返回</span>
       <h2 style="margin-top:0;">新增記帳</h2>
       <div id="dailyRentSnapshot" class="budget-note" hidden></div><div id="financeFormLinks" class="finance-actions" hidden><button type="button" onclick="openFinanceFromDaily('saveDeposit')">存入</button><button type="button" onclick="openFinanceFromDaily('rentReserve')">留房租</button><button type="button" onclick="openFinanceFromDaily('rentPay')">繳房租</button><button type="button" onclick="openFinanceFromDaily('saveWithdraw')">取出</button><button type="button" onclick="openFinanceFromDaily('buy')">買股票</button><button type="button" onclick="openFinanceFromDaily('sell')">賣股票</button><button type="button" onclick="openFinanceFromDaily('repay')">還款</button></div><form id="expenseForm">
         <input type="hidden" id="expenseId" name="id">
@@ -325,7 +325,7 @@
       </form>
     </div>
   </div><div id="financeModal" class="modal"><div class="modal-content finance-modal-content">
-    <span class="close-btn" onclick="document.getElementById('financeModal').style.display='none'">&times;</span><h2 id="financeTitle">新增連動明細</h2>
+    <span class="close-btn" onclick="document.getElementById('financeModal').style.display='none'">返回</span><h2 id="financeTitle">新增連動明細</h2>
     <form id="financeForm">
       <label>交易類型<select id="financeAction"><option value="buy">股票買進</option><option value="sell">股票賣出</option><option value="stockOpen">期初持股（不扣日常餘額）</option><option value="debtOpen">期初欠款（不扣日常餘額）</option><option value="debtAdd">新增欠款（僅增加債務）</option><option value="repay">貸款／信用卡還款</option></select></label>
       <input type="date" id="financeDate" required data-date-original hidden><div class="form-group row"><div class="col"><label><span id="financeOwnerLabel">持有人</span><select id="financeOwner" required></select></label></div><div class="col" id="financePayerWrap"><label>付款人<select id="financePayer"></select></label></div></div>
@@ -335,7 +335,7 @@
       <label>備註<input id="financeMemo" maxlength="500"></label><div id="financePreview" class="finance-preview"></div>
       <button type="submit" id="financeSave" class="submit-btn">儲存</button>
     </form></div></div><div id="fundModal" class="modal"><div class="modal-content finance-modal-content">
-<span class="close-btn" onclick="document.getElementById('fundModal').style.display='none'">&times;</span><h2 id="fundTitle">資金管理</h2>
+<span class="close-btn" onclick="document.getElementById('fundModal').style.display='none'">返回</span><h2 id="fundTitle">資金管理</h2>
 <form id="fundForm"><label>操作<select id="fundAction"></select></label>
 <input type="date" id="fundDate" required data-date-original hidden><div class="form-group row"><div class="col"><label>付款方式<select id="fundMethod" required><option value="" disabled selected></option><option>銀行</option><option>現金</option></select></label></div><div class="col"><label>金額<input type="number" id="fundAmount" min="0.01" step="0.01" required></label></div></div><div class="form-group row"><div class="col" id="fundOwnerWrap"><label><span id="fundOwnerLabel">收款人</span><select id="fundOwner" required></select></label></div><div class="col" id="fundPayerWrap" hidden><label><span id="fundPayerLabel">付款人</span><select id="fundPayer"></select></label></div></div><label id="fundTargetWrap" hidden>被使用者<select id="fundTarget"></select></label><label>備註<input id="fundMemo" maxlength="500"></label><div class="finance-preview" id="fundPreview"></div><button type="submit" class="submit-btn" id="fundSave">儲存</button></form></div></div><div id="demoTransferModal" class="modal"><div class="modal-content"><form id="demoTransferForm"><div class="form-group row"><input type="date" required id="demoTransferDate" data-date-original hidden><div class="col"><label>金額</label><input type="number" required min="0.01" step="0.01" id="demoTransferAmount"></div></div><div class="form-group row"><div class="col"><label>付款人</label><select id="demoTransferPayer" required></select></div><div class="col"><label>轉出帳戶</label><select id="demoTransferFrom" required><option value=""></option><option>現金</option><option>銀行</option></select></div></div><div class="form-group row"><div class="col"><label>收款人</label><select id="demoTransferReceiver" required></select></div><div class="col"><label>轉入帳戶</label><select id="demoTransferTo" required><option value=""></option><option>現金</option><option>銀行</option></select></div></div><div class="form-group"><label>備註</label><input id="demoTransferMemo"></div><button type="submit" hidden>儲存</button></form></div></div></div><div id="entryFooter"><button type="button" id="entryPrev" hidden>上一步</button><button type="button" id="entryNext">儲存</button></div></div></div>
   <dialog id="debtCorrectionDialog" style="width:min(420px,calc(100% - 24px));max-height:calc(100dvh - 24px);border:0;border-radius:24px;padding:16px;box-shadow:0 12px 50px #0003;color:#333">
@@ -347,6 +347,6 @@
 <button class="submit-btn" type="submit" id="debtCorrectionSave" style="border-radius:999px;margin:0;padding:10px">儲存</button>
 </form></dialog>
 
-<script type="module" src="script.js?v=13live"></script>
+<script type="module" src="script.js?v=14review"></script>
 </body>
 </html>
