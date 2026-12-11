@@ -248,3 +248,20 @@ label:has(> :is(#financeCode,#financeSellCode)[required]:not([hidden]):not([disa
 #debtCorrectionDialog::backdrop{background:#0006}#debtCorrectionDialog [hidden]{display:none!important}
 /* 校正異常卡片 */
 .correction-review-panel{display:grid;gap:10px;margin-bottom:14px}.correction-review-panel h3{margin:0;font-size:16px;color:#ad2455}.correction-review-card{display:grid;gap:8px;border:1px solid #f0d2df;border-radius:16px;padding:12px;background:#fff8fb;font-size:14px}.correction-review-actions{display:flex;justify-content:flex-end;gap:6px}.correction-review-card summary{cursor:pointer;color:#ad2455;font-weight:600}.correction-related-row{display:flex;align-items:center;justify-content:space-between;gap:6px;padding:8px 0;border-bottom:1px solid #f0dce4}.correction-related-row span{min-width:0;overflow-wrap:anywhere}.correction-related-row button{flex-shrink:0}.modal .close-btn{font-size:14px;line-height:1.5;padding:4px 10px;border-radius:999px;background:#fff0f5;color:#ad2455;}
+
+/* V15：校正與新增共用視覺規格 */
+body:has(.correction-entry[open]){overflow:hidden}
+.correction-entry{position:fixed;inset:auto;top:calc(var(--correction-top,0px) + var(--correction-vh,100dvh)/2);left:50%;transform:translate(-50%,-50%);width:calc(100% - 16px);max-width:480px;max-height:calc(var(--correction-vh,100dvh) - 16px);margin:0;padding:12px 13px;border:0;border-radius:24px;background:#fff;color:#333;box-sizing:border-box;overflow:hidden}
+.correction-entry::backdrop{background:rgba(0,0,0,.5)}
+.correction-form{display:flex;flex-direction:column;gap:7px;margin:0}
+.correction-head{display:grid;grid-template-columns:60px 1fr 60px;align-items:center;gap:4px}.correction-head strong{text-align:center;font-size:17px}
+.correction-back{border:1px solid #e7c2cf;background:#fff2f6;color:#ad2455;padding:7px 8px;border-radius:999px;font-weight:bold;font-size:14px;white-space:nowrap;cursor:pointer}
+.correction-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px 9px}.correction-grid>div{min-width:0}
+.correction-grid label{margin:0 0 2px;font-size:12px;line-height:1.25;color:#555}
+.correction-grid input,.correction-grid select,.correction-readonly{width:100%;min-width:0;max-width:100%;height:35px;box-sizing:border-box;border-radius:999px;padding:5px 10px;font-size:16px;font-family:inherit;border:1px solid var(--border);background:#fafafa;color:#333}
+.correction-readonly{display:block;line-height:23px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-variant-numeric:tabular-nums}
+.correction-grid select{padding-right:4px}.correction-diff{font-size:13px;color:#555;min-height:17px;font-weight:600;text-align:right}
+.correction-save{min-height:38px;border:0;border-radius:999px;background:#ff9bbb;color:#fff;font-size:16px;font-weight:bold;cursor:pointer;width:100%;margin:0}.correction-save:disabled{opacity:.6}
+@media(max-height:460px){.correction-entry{padding:6px 10px}.correction-form{gap:4px}.correction-head strong{font-size:15px}.correction-back{padding:4px 6px}.correction-grid{gap:4px 8px}.correction-grid input,.correction-grid select,.correction-readonly{height:32px}.correction-save{min-height:32px}}
+
+#editReviewBody{display:grid;gap:6px;min-width:0}.review-section{font-size:14px;color:#ad2455}.review-change{background:#fff5f8;border-radius:12px;padding:7px 9px;display:grid;gap:4px;font-size:13px;overflow-wrap:anywhere}.review-change>div{display:grid;grid-template-columns:minmax(0,1fr) 20px minmax(0,1fr);align-items:center;text-align:center;gap:4px}.review-before{color:#777}.review-after{color:#ad2455;font-weight:600}.review-footer{display:flex;gap:7px}.review-footer .correction-save{flex:1}.review-footer .correction-back{min-width:72px}#editReviewStep{text-align:right;font-size:12px;color:#777}@media(max-height:460px){.review-change{padding:4px;font-size:12px}#editReviewBody{gap:3px}}

@@ -1229,11 +1229,11 @@ function initUI() {
             let diff = actual - sysBal;
             let display = document.getElementById('adjDiffDisplay');
             if (diff > 0) {
-                display.innerHTML = `差額: <span style="color:#4CAF50;">+$${diff.toLocaleString()} (系統少算，將新增一筆異常收入)</span>`;
+                display.innerHTML = `差額: <span style="color:#4CAF50;">+$${diff.toLocaleString()}</span>`;
             } else if (diff < 0) {
-                display.innerHTML = `差額: <span style="color:#ef5350;">-$${Math.abs(diff).toLocaleString()} (系統多算，將新增一筆異常支出)</span>`;
+                display.innerHTML = `差額: <span style="color:#ef5350;">-$${Math.abs(diff).toLocaleString()}</span>`;
             } else {
-                display.innerHTML = `差額: $0 (無需調整)`;
+                display.innerHTML = `差額：$0`;
             }
         });
     }
@@ -2628,7 +2628,7 @@ document.getElementById('expenseForm').onsubmit = async function(e) {
     const formData = new FormData(this);
     const data = Object.fromEntries(formData.entries());
     const currentLedger = document.getElementById('globalLedgerSelect').value;
-    const nowTs = getSyncTimestamp();
+    let nowTs = getSyncTimestamp();
     
     if (!data.targetUser) data.targetUser = data.user;
     data.ledgerName = currentLedger;
@@ -2646,6 +2646,8 @@ document.getElementById('expenseForm').onsubmit = async function(e) {
         if(data.operation==='add'&&data.payMethod==='信用卡'&&dailyCardMode()!=='cardSpend')throw Error('信用卡付款請使用一般支出；繳信用卡請選擇銀行或現金。');
         const linked=financeRecordForExpense(docId);
         const pendingCash=exceptionExpenseData.find(e=>String(e.id)===docId&&isCashCorrection(e));
+        if(pendingCash&&(fRound(data.amount)!==fRound(pendingCash.amount)||data.type!==pendingCash.type))throw Error('請依目前剩餘差額確認分類；若金額不符，先編輯相關交易，差額會自動重算。');
+        if(pendingCash&&(data.user!==pendingCash.user||data.payMethod!==pendingCash.payMethod))throw Error('待校正差額須保留原付款人與帳戶；若涉及其他帳戶，請編輯相關連動紀錄。');
         if(pendingCash&&(data.payMethod==='信用卡'||data.subCategory==='貸款'||data.subCategory==='繳信用卡'||data.subCategory==='房租'))throw Error('此項涉及連動，請先在異常頁核對相關交易，或使用連動新增，再確認剩餘差額。');
         const cardMode=dailyCardMode();
         if(currentLedger==='日常帳本'&&data.operation==='add'&&data.type==='支出'&&data.mainCategory==='固定支出'&&data.subCategory==='房租'&&['現金','銀行'].includes(data.payMethod)){
@@ -2663,8 +2665,19 @@ document.getElementById('expenseForm').onsubmit = async function(e) {
             if(cardMode==='cardSpend'&&owner!==data.user)throw Error('請選擇付款人名下信用卡。');
             const rec={id:docId,type:FINANCE_TYPE,ledgerName:LOAN_LEDGER,action:cardMode,owner,payer:data.user,method:data.payMethod,date:data.date,amount:data.amount,memo:data.content||'',debtKind:kind,debtName:name,createdAt:linked?.createdAt??Date.now(),isDeleted:false,updatedAt:linked?.updatedAt||0};
             if(cardMode==='cardSpend')Object.assign(rec,{dailyMain:data.mainCategory,dailySub:data.subCategory,dailyTarget:data.targetUser,dailyProject:data.project||'',dailyRepaid:data.isRepaid});
-            financeEdit=linked||null;try{await commitFinanceRecord(rec);}finally{financeEdit=null;}
+            financeEdit=linked||null;try{if(await commitFinanceRecord(rec)===false)return;}finally{financeEdit=null;}
             alert('已儲存，信用卡欠款與可用額度同步更新。');fEl('addModal').style.display='none';return;
+        }
+        if(data.operation==='edit'){
+            const old=rawExpensesList.find(x=>String(x.id)===docId);
+            if(!old)throw Error('原始明細已不存在，請重新同步。');
+            const remote=await getDoc(doc(db,'expenses',docId));
+            if(!remote.exists()||remote.data().isDeleted===true||Number(remote.data().updatedAt||0)!==Number(old.updatedAt||0))throw Error('原始明細已更新，請重新同步。');
+            const shown=pendingCash||old;
+            if(!await reviewChanges(shown,data,financeRecords(),financeRecords(),old,data))return;
+            const check=await getDoc(doc(db,'expenses',docId));
+            if(!check.exists()||check.data().isDeleted===true||Number(check.data().updatedAt||0)!==Number(old.updatedAt||0))throw Error('確認期間明細已更新，請重新同步。');
+            nowTs=getSyncTimestamp();data.updatedAt=nowTs;
         }
         await Promise.all([
             setDoc(doc(db, "expenses", docId), data),
@@ -2891,7 +2904,7 @@ window.openAdjustBalanceModal = function(userName) {
     document.getElementById('adjAccountType').value = '現金'; 
     
     window.updateAdjustDisplay();
-    document.getElementById('adjustBalanceModal').style.display = 'flex';
+    document.getElementById('adjustBalanceModal').showModal();
 };
 
 window.updateAdjustDisplay = function() {
@@ -2900,7 +2913,7 @@ window.updateAdjustDisplay = function() {
     
     document.getElementById('adjSysBalance').innerText = sysBal.toLocaleString();
     document.getElementById('adjActualBalance').value = sysBal;
-    document.getElementById('adjDiffDisplay').innerText = '差額: $0 (無需調整)';
+    document.getElementById('adjDiffDisplay').innerText = '差額：$0';
 };
 
 window.submitBalanceAdjustment = async function() {
@@ -2914,7 +2927,7 @@ window.submitBalanceAdjustment = async function() {
     let diff = fRound(actual - sysBal);
     
     if (diff === 0) {
-        document.getElementById('adjustBalanceModal').style.display = 'none';
+        document.getElementById('adjustBalanceModal').close();
         return;
     }
 
@@ -2954,11 +2967,11 @@ window.submitBalanceAdjustment = async function() {
         processAndRenderAll();
 
         alert(`已將${type}差額新增至「異常」明細！\n請前往異常分頁補齊分類。`);
-        document.getElementById('adjustBalanceModal').style.display = 'none';
+        document.getElementById('adjustBalanceModal').close();
     } catch(err) {
         alert('校正失敗：' + err.message);
     } finally {
-        btn.innerText = '確認'; btn.disabled = false;
+        btn.innerText = '儲存'; btn.disabled = false;
     }
 };
 
@@ -3380,6 +3393,12 @@ async function latestFinanceRecords(){const snap=await getDocs(collection(db,'ma
 async function commitFinanceRecord(r,remove=false){
   const remote=await latestFinanceRecords(),prior=remote.find(x=>x.id===r.id);if((remove||financeEdit?.id===r.id)&&(!prior||prior.updatedAt!==r.updatedAt&&prior.updatedAt!==(financeEdit?.updatedAt||0)))throw Error('這筆明細已被其他裝置修改或刪除，請重新整理後再操作。');
   const next=remote.filter(x=>x.id!==r.id);if(!remove)next.push(r);financeTotals(next,true);
+  if(prior&&!remove){
+    if(!await reviewChanges(prior,r,remote,next,financeDailyExpense(prior),financeDailyExpense(r)))return false;
+    const latest=await latestFinanceRecords();
+    const fingerprint=rows=>JSON.stringify(rows.map(x=>[x.id,x.updatedAt||0]).sort((a,b)=>String(a[0]).localeCompare(String(b[0]))));
+    if(fingerprint(latest)!==fingerprint(remote))throw Error('確認期間連動資料已更新，請重新同步後再編輯。');
+  }
   const ts=getSyncTimestamp(),payload={...r,updatedAt:ts,isDeleted:remove};const daily=remove?null:financeDailyExpense(payload),batch=writeBatch(db);
   if(remove)batch.delete(doc(db,'manageData',r.id));else batch.set(doc(db,'manageData',r.id),payload);
   if(daily)batch.set(doc(db,'expenses',r.id),daily);else if(prior&&CASH_ACTIONS.includes(prior.action))batch.set(doc(db,'expenses',r.id),{id:r.id,ledgerName:'日常帳本',isDeleted:true,updatedAt:ts},{merge:true});
@@ -3388,9 +3407,9 @@ async function commitFinanceRecord(r,remove=false){
   if(currentLedgerName()==='日常帳本'){rawExpensesList=rawExpensesList.filter(x=>String(x.id)!==r.id);if(daily)rawExpensesList.push(daily);}
   // Invalidate the other ledger's cached expense timestamp so cross-ledger switch always fetches fresh cash entries.
   if(currentLedgerName()!=='日常帳本'&&(daily||prior&&CASH_ACTIONS.includes(prior.action)))localStorage.removeItem(getCacheKeys('日常帳本').expSync);
-  saveCurrentCache(currentLedgerName());processAndRenderAll();
+  saveCurrentCache(currentLedgerName());processAndRenderAll();return true;
 }
-async function saveFinanceForm(e){e.preventDefault();const btn=fEl('financeSave');if(btn.disabled)return;btn.disabled=true;try{const r=financeFormRecord();if(financeEdit)r.updatedAt=financeEdit.updatedAt;await commitFinanceRecord(r);fEl('financeModal').style.display='none';financeEdit=null;alert('交易已儲存，相關帳本金額同步更新。');}catch(err){alert('無法儲存：'+err.message);}finally{btn.disabled=false;}}
+async function saveFinanceForm(e){e.preventDefault();const btn=fEl('financeSave');if(btn.disabled)return;btn.disabled=true;try{const r=financeFormRecord();if(financeEdit)r.updatedAt=financeEdit.updatedAt;if(await commitFinanceRecord(r)===false)return;fEl('financeModal').style.display='none';financeEdit=null;alert('交易已儲存，相關帳本金額同步更新。');}catch(err){alert('無法儲存：'+err.message);}finally{btn.disabled=false;}}
 async function deleteFinanceRecord(r){if(!confirm('刪除這筆連動交易？日常帳本的對應款項也會一併移除，持股、欠款或專款餘額將重新計算。'))return;try{financeEdit=null;await commitFinanceRecord(r,true);alert('連動交易已刪除。');}catch(err){alert('刪除失敗：'+err.message);}}
 function renderFinancePanel(){
   const el=fEl('financePanel');if(!el||!isFinanceLedger())return;
@@ -3442,7 +3461,7 @@ function fundTotals(records,strict=false){const map=new Map();for(const r of [..
 let fundEdit=null;
 function openFundForm(action,record=null,prefill=null){if(isSyncing||pendingLedgerWrites)return alert('資料同步中，請稍後操作。');const owners=financeOwners().filter(x=>x!=='共用');if(!owners.length)return alert('請先新增使用者。');fundEdit=record;const allowed=record?[record.action]:isStockLedger()?['saveWithdraw']:action==='rentRelease'?['rentRelease']:FUND_ACTIONS.filter(a=>a!=='rentRelease');fillFinanceOptions('fundAction',allowed.map(a=>[a,FIN_ACTION_LABEL[a]]),action);fEl('fundAction').disabled=!!record;const owner=record?.owner||(action.startsWith('rent')?'老婆':prefill?.owner||prefill?.payer||'');fillFinanceOptions('fundOwner',[['',''],...owners.map(x=>[x,x])],owner);fillFinanceOptions('fundPayer',[['',''],...owners.map(x=>[x,x])],record?.payer||prefill?.payer||owner);const targets=financeOwners().map(x=>[x,x]);if(record?.dailyTarget&&!targets.some(x=>x[0]===record.dailyTarget))targets.push([record.dailyTarget,record.dailyTarget]);fillFinanceOptions('fundTarget',targets,record?.dailyTarget||prefill?.owner||owner);fEl('fundMethod').value=record?.method||(action==='rentReserve'||action==='rentPay'?'現金':prefill?.method||'');fEl('fundOwner').disabled=!record&&action.startsWith('rent');fEl('fundDate').max=formatDate(new Date());fEl('fundDate').value=record?.date||prefill?.date||formatDate(new Date());fEl('fundAmount').value=record?.amount??'';fEl('fundMemo').value=record?.memo||'';fEl('fundTitle').textContent=record?'編輯資金紀錄':'新增資金紀錄';refreshFundPreview();fEl('fundModal').style.display='flex';}
 function refreshFundPreview(){const a=fVal('fundAction'),owner=fVal('fundOwner'),method=fVal('fundMethod'),amount=fNum('fundAmount'),x=fundTotals(financeRecords().filter(r=>r.id!==fundEdit?.id)).get(fundKey(owner,method))||{savings:0,rent:0};fEl('fundTargetWrap').hidden=a!=='rentPay';fEl('fundPayerWrap').hidden=!a.startsWith('save');fEl('fundPayer').required=a.startsWith('save');fEl('fundPayerLabel').textContent=a==='saveWithdraw'?'收款人':'付款人';const saving=a.startsWith('save'),ow=fEl('fundOwnerWrap'),pw=fEl('fundPayerWrap');fEl('fundOwnerLabel').textContent=a==='saveWithdraw'?'付款人':'收款人';ow.parentElement.hidden=!saving;ow.hidden=!saving;if(saving){if(a==='saveDeposit'&&ow.previousElementSibling!==pw)ow.parentElement.insertBefore(pw,ow);if(a==='saveWithdraw'&&pw.previousElementSibling!==ow)ow.parentElement.insertBefore(ow,pw);}else if(!fundEdit)fEl('fundOwner').value='老婆';let text=a==='saveDeposit'?'存款增加、日常可用資金減少，不計入消費。':a==='saveWithdraw'?'存款減少、日常可用資金增加，不計入收入。':a==='rentReserve'?'鎖住房租，不計入消費、不增加存款。':a==='rentRelease'?'解除保留，回到日常可用資金，不計入收入。':`實際租金計入固定支出；依交易日期優先使用預留，剩餘預留不自動解除。`;fEl('fundPreview').textContent=a.startsWith('save')?`存款 ${fMoney(x.savings)}`:`預留 ${fMoney(x.rent)}`;}
-async function saveFund(e){e.preventDefault();const btn=fEl('fundSave');if(btn.disabled)return;btn.disabled=true;try{const action=fVal('fundAction'),owner=fVal('fundOwner'),method=fVal('fundMethod'),amount=fNum('fundAmount'),date=fVal('fundDate'),r={id:fundEdit?.id||'fin_'+(globalThis.crypto?.randomUUID?.()||Date.now()+'_'+Math.random().toString(36).slice(2)),type:FINANCE_TYPE,ledgerName:fundLedger(action),action,owner,payer:action.startsWith('save')?fVal('fundPayer'):owner,method,amount,date,memo:fVal('fundMemo'),dailyTarget:action==='rentPay'?fVal('fundTarget'):owner,dailyProject:fundEdit?.dailyProject||'',dailyRepaid:!!fundEdit?.dailyRepaid,createdAt:fundEdit?.createdAt??Date.now(),updatedAt:fundEdit?.updatedAt||0,isDeleted:false};validateFund(r);if(currentLedgerName()==='日常帳本'&&['saveDeposit','rentReserve'].includes(action)){const b=window.getUserBalance(r.payer);const old=fundEdit?.payer===r.payer&&fundEdit?.method===method&&fundEdit?.action===action?fundEdit.amount:0;if(amount>b[method==='銀行'?'bank':'cash']+old)throw Error('預留／存入金額超過目前日常可用資金，請核對帳戶。');}financeEdit=fundEdit;try{await commitFinanceRecord(r);}finally{financeEdit=null;}fEl('fundModal').style.display='none';fundEdit=null;alert('資金紀錄已同步。');}catch(err){alert('無法儲存：'+err.message);}finally{btn.disabled=false;}}
+async function saveFund(e){e.preventDefault();const btn=fEl('fundSave');if(btn.disabled)return;btn.disabled=true;try{const action=fVal('fundAction'),owner=fVal('fundOwner'),method=fVal('fundMethod'),amount=fNum('fundAmount'),date=fVal('fundDate'),r={id:fundEdit?.id||'fin_'+(globalThis.crypto?.randomUUID?.()||Date.now()+'_'+Math.random().toString(36).slice(2)),type:FINANCE_TYPE,ledgerName:fundLedger(action),action,owner,payer:action.startsWith('save')?fVal('fundPayer'):owner,method,amount,date,memo:fVal('fundMemo'),dailyTarget:action==='rentPay'?fVal('fundTarget'):owner,dailyProject:fundEdit?.dailyProject||'',dailyRepaid:!!fundEdit?.dailyRepaid,createdAt:fundEdit?.createdAt??Date.now(),updatedAt:fundEdit?.updatedAt||0,isDeleted:false};validateFund(r);if(currentLedgerName()==='日常帳本'&&['saveDeposit','rentReserve'].includes(action)){const b=window.getUserBalance(r.payer);const old=fundEdit?.payer===r.payer&&fundEdit?.method===method&&fundEdit?.action===action?fundEdit.amount:0;if(amount>b[method==='銀行'?'bank':'cash']+old)throw Error('預留／存入金額超過目前日常可用資金，請核對帳戶。');}financeEdit=fundEdit;try{if(await commitFinanceRecord(r)===false)return;}finally{financeEdit=null;}fEl('fundModal').style.display='none';fundEdit=null;alert('資金紀錄已同步。');}catch(err){alert('無法儲存：'+err.message);}finally{btn.disabled=false;}}
 function renderFundPanel(){
  const el=fEl('fundPanel'),stock=isStockLedger();el.hidden=!stock;fEl('dailyRentSnapshot').hidden=true;if(!stock)return;
  const rows=[...fundTotals(financeRecords()).values()];const owners=[...new Set([...financeOwners().filter(x=>x!=='共用'),...rows.map(x=>x.owner)])];
@@ -3592,9 +3611,9 @@ function initUnifiedEntry(){
  function show(){pages.forEach((a,i)=>a.forEach(x=>x.classList.toggle('entry-off',i!==page)));fEl('entryStep').textContent=pages.length>1?`${page+1}/${pages.length}`:'';prev.hidden=page===0;next.textContent=page===pages.length-1?'儲存':'下一步';}
  function paginate(reset=false){if(!active||shell.hidden||body.hidden)return;const f=form();if(!f)return;const anchor=reset?null:pages[page]?.find(x=>x.contains(document.activeElement))||pages[page]?.[0];f.querySelectorAll('.entry-off').forEach(x=>x.classList.remove('entry-off'));const all=units(f);all.forEach(x=>x.classList.add('entry-unit'));const ds=getComputedStyle(dialog),ss=getComputedStyle(shell),num=x=>parseFloat(x)||0;const visible=[...dialog.children].filter(x=>!x.hidden);const other=visible.filter(x=>x!==body).reduce((s,x)=>s+x.getBoundingClientRect().height,0);const cap=Math.max(45,shell.clientHeight-num(ss.paddingTop)-num(ss.paddingBottom)-num(ds.paddingTop)-num(ds.paddingBottom)-other-num(ds.gap)*(visible.length-1)-3);let result=[],list=[],used=0;const gap=4;for(const el of all){const h=Math.ceil(el.getBoundingClientRect().height)+(list.length?gap:0);if(list.length&&used+h>cap){result.push(list);list=[];used=0;}list.push(el);used+=h;}if(list.length||!result.length)result.push(list);pages=result;const found=anchor?pages.findIndex(a=>a.includes(anchor)):-1;page=reset?0:found>=0?found:Math.min(page,pages.length-1);show();}
  function schedule(reset=false){if(reset){page=0;pages=[]}if(scheduled)return;scheduled=true;requestAnimationFrame(()=>{scheduled=false;paginate(reset)})}
- function refresh(){const p=panel();if(!p){active=null;flow='';quickDaily='';demoQuickMode='';fEl('dailyCategoryRow').hidden=false;shell.hidden=true;document.body.classList.remove('entry-open');return}const changed=p!==active;if(!active&&!switched){flow=p.id==='addModal'&&fVal('expenseOperation')!=='edit'?'':(['sell','saveWithdraw'].includes(action())?'income':'expense');}active=p;demoQuickMode=p.id==='addModal'&&!editing()?quickDaily:'';fEl('dailyCategoryRow').hidden=!!demoQuickMode||(p.id==='addModal'&&editing()&&[NON_EXPENSE_MAIN,'結帳'].includes(fVal('mainCategory')));if(!flow&&p.id!=='addModal')flow=['sell','saveWithdraw'].includes(action())?'income':'expense';shell.hidden=false;document.body.classList.add('entry-open');viewport();fEl('entryTitle').textContent=editing()?'編輯':'新增資金紀錄';const isDaily=fromDaily(),ready=!isDaily||!!flow;flowBar.hidden=!isDaily;flowBar.querySelectorAll('button').forEach(b=>b.classList.toggle('selected',b.dataset.flow===flow));for(const x of [quick,kindRow,body,footer])x.hidden=!ready;kindRow.hidden=!ready;quick.hidden=!ready||editing()||action()==='rentRelease';if(!ready){fEl('entryStep').textContent='';return}const choices=opts();if(!choices.includes(action()))choices.push(action());fillFinanceOptions('entryKind',choices.map(x=>[x,labels[x]||x]),quickDaily||action());entryDate.value=fVal(dateIds[p.id]);entryDate.max=fEl(dateIds[p.id]).max||'';quick.innerHTML=choices.filter(x=>x!=='debtOpen'||!isDaily).map(x=>`<button type="button" data-mode="${x}" class="quick-btn ${x===(quickDaily||action())?'selected':''}">${short[x]||x}</button>`).join('');kind.disabled=editing()||action()==='rentRelease';if(action()==='daily'&&!editing()&&flow){fEl('expenseForm').querySelector('[name=type]').value=flow;window.updateFormDropdowns();refreshDailyCardSelect(fVal('dailyCardSelect'));}const creditOpt=fEl('payMethod').querySelector('option[value=信用卡]');creditOpt.disabled=demoQuickMode==='creditPay';if(creditOpt.disabled&&fVal('payMethod')==='信用卡')fEl('payMethod').value='';fEl('fundPreview').hidden=true;fEl('financePreview').hidden=true;schedule(changed);}
+ function refresh(){const p=panel();if(!p){active=null;flow='';quickDaily='';demoQuickMode='';fEl('dailyCategoryRow').hidden=false;shell.hidden=true;document.body.classList.remove('entry-open');return}const changed=p!==active;if(!active&&!switched){flow=p.id==='addModal'?(fVal('expenseOperation')==='edit'?fEl('expenseForm').querySelector('[name=type]').value:''):(['sell','saveWithdraw'].includes(action())?'income':'expense');}active=p;demoQuickMode=p.id==='addModal'&&!editing()?quickDaily:'';fEl('dailyCategoryRow').hidden=!!demoQuickMode||(p.id==='addModal'&&editing()&&[NON_EXPENSE_MAIN,'結帳'].includes(fVal('mainCategory')));if(!flow&&p.id!=='addModal')flow=['sell','saveWithdraw'].includes(action())?'income':'expense';shell.hidden=false;document.body.classList.add('entry-open');viewport();fEl('entryTitle').textContent=editing()?'編輯':'新增資金紀錄';const isDaily=fromDaily(),ready=!isDaily||!!flow;flowBar.hidden=!isDaily;flowBar.querySelectorAll('button').forEach(b=>b.classList.toggle('selected',b.dataset.flow===flow));for(const x of [quick,kindRow,body,footer])x.hidden=!ready;kindRow.hidden=!ready;quick.hidden=!ready||editing()||action()==='rentRelease';if(!ready){fEl('entryStep').textContent='';return}const choices=opts();if(!choices.includes(action()))choices.push(action());fillFinanceOptions('entryKind',choices.map(x=>[x,labels[x]||x]),quickDaily||action());entryDate.value=fVal(dateIds[p.id]);entryDate.max=fEl(dateIds[p.id]).max||'';quick.innerHTML=choices.filter(x=>x!=='debtOpen'||!isDaily).map(x=>`<button type="button" data-mode="${x}" class="quick-btn ${x===(quickDaily||action())?'selected':''}">${short[x]||x}</button>`).join('');kind.disabled=editing()||action()==='rentRelease';if(action()==='daily'&&!editing()&&flow){fEl('expenseForm').querySelector('[name=type]').value=flow;window.updateFormDropdowns();refreshDailyCardSelect(fVal('dailyCardSelect'));}const creditOpt=fEl('payMethod').querySelector('option[value=信用卡]');creditOpt.disabled=demoQuickMode==='creditPay';if(creditOpt.disabled&&fVal('payMethod')==='信用卡')fEl('payMethod').value='';fEl('fundPreview').hidden=true;fEl('financePreview').hidden=true;schedule(changed);}
  function setMode(a){if(!active||editing()||pendingLedgerWrites)return;quickDaily=['checkout','creditPay'].includes(a)?a:'';demoQuickMode=quickDaily;if(quickDaily){flow='expense';a='daily';}const old=active;const date=old.id==='addModal'?fVal('date'):old.id==='fundModal'?fVal('fundDate'):old.id==='demoTransferModal'?fVal('demoTransferDate'):fVal('financeDate');const payer=old.id==='addModal'?fVal('user'):old.id==='fundModal'?fVal('fundPayer'):old.id==='demoTransferModal'?fVal('demoTransferPayer'):fVal('financePayer');const owner=old.id==='addModal'?fVal('targetUser'):old.id==='fundModal'?fVal('fundOwner'):fVal('financeOwner');const method=old.id==='addModal'?fVal('payMethod'):old.id==='fundModal'?fVal('fundMethod'):fVal('financeMethod');const pre={date,payer,owner,method:['銀行','現金'].includes(method)?method:''};switched=true;if(a==='daily'){window.openDailyEntry();if(date)fEl('date').value=date;fEl('expenseForm').querySelector('[name=type]').value=flow||'expense';window.updateFormDropdowns();}else if(a==='transfer'){fEl('demoTransferForm').reset();fEl('demoTransferDate').value=date||formatDate(new Date());for(const id of ['demoTransferPayer','demoTransferReceiver'])fillFinanceOptions(id,[['',''],...financeOwners().filter(x=>x!=='共用').map(x=>[x,x])],'');fEl('demoTransferModal').style.display='flex';}else openFinanceForm(a,null,pre);const dest=a==='daily'?fEl('addModal'):a==='transfer'?fEl('demoTransferModal'):FUND_ACTIONS.includes(a)?fEl('fundModal'):fEl('financeModal');if(dest.style.display==='flex'){panels.filter(x=>x!==dest).forEach(x=>x.style.display='none');active=dest;refresh();if(quickDaily){demoFixedCategories();refreshDailyCardSelect();}schedule(true);}switched=false;}
- flowBar.onclick=e=>{if(e.target.dataset.flow){flow=e.target.dataset.flow;setMode('daily')}};quick.onclick=e=>{if(e.target.dataset.mode&&e.target.dataset.mode!==(quickDaily||action()))setMode(e.target.dataset.mode)};kind.onchange=()=>setMode(kind.value);
+ flowBar.onclick=e=>{if(e.target.dataset.flow){if(editing()){if(active?.id!=='addModal'||financeRecordForExpense(fVal('expenseId'))||exceptionExpenseData.some(x=>String(x.id)===fVal('expenseId')&&isCashCorrection(x)))return;flow=e.target.dataset.flow;fEl('expenseForm').querySelector('[name=type]').value=flow;flowBar.querySelectorAll('button').forEach(b=>b.classList.toggle('selected',b.dataset.flow===flow));refreshDailyCardSelect();schedule(true);return;}flow=e.target.dataset.flow;setMode('daily')}};quick.onclick=e=>{if(e.target.dataset.mode&&e.target.dataset.mode!==(quickDaily||action()))setMode(e.target.dataset.mode)};kind.onchange=()=>setMode(kind.value);
  const obs=new MutationObserver(refresh);panels.forEach(p=>obs.observe(p,{attributes:true,attributeFilter:['style']}));fEl('entryBack').onclick=()=>{if(pendingLedgerWrites)return;panels.forEach(x=>x.style.display='none');refresh()};
  function invalid(list){for(const u of list)for(const x of fields(u))if(!x.checkValidity())return x;return null}function showBad(x){const i=pages.findIndex(a=>a.some(u=>u.contains(x)));if(i>=0){page=i;show()}x.reportValidity();}
  function advance(){if(!active||pendingLedgerWrites||isSyncing)return;if(!entryDate.checkValidity()){entryDate.reportValidity();return;}fEl(dateIds[active.id]).value=entryDate.value;const bad=invalid(pages[page]||[]);if(bad){showBad(bad);return}if(page<pages.length-1){page++;show();return}const all=invalid(pages.flat());if(all){showBad(all);return}const f=form();f.noValidate=true;f.requestSubmit();}
@@ -3630,8 +3649,12 @@ let correctingDebt=null, reviewingCorrection=null;
 function openDebtCorrection(x,review=null){
  if(!review&&financeRecords().some(r=>r.action==='debtAdjust'&&r.reviewPending===true&&debtKey(r)===JSON.stringify([x.owner,x.kind,x.name])))return alert('此欠款已有待校正差額，請到日常帳本 → 異常處理。');
  correctingDebt=x;reviewingCorrection=review;const card=x.kind==='信用卡',unknown=card&&x.limit==null;
- fEl('debtCorrectionSave').textContent=review?'確認':'儲存';
- fEl('debtCorrectionName').textContent=x.owner+' · '+x.name;
+ fEl('debtCorrectionSave').textContent='儲存';fEl('debtCorrectionTitle').textContent=review?'編輯':'校正';
+ fEl('debtCorrectionOwner').textContent=x.owner;
+ fEl('debtCorrectionName').textContent=x.name;
+ fEl('debtCorrectionCurrentLabel').textContent=card?'目前可用':'目前未還';
+ fEl('debtCorrectionCurrentWrap').hidden=unknown;
+ fEl('debtCorrectionCurrent').textContent=unknown?'':fMoney(card?fRound(x.limit-x.balance):x.balance);
  fEl('debtCorrectionLabel').textContent=card?'可用餘額':'未還款';
  fEl('debtCorrectionLimitWrap').hidden=!unknown;fEl('debtCorrectionLimit').required=unknown;fEl('debtCorrectionLimit').value=unknown?(review?.creditLimit??''):x.limit??'';
  const v=fEl('debtCorrectionValue');v.value=review?(card?fRound((x.limit??review.creditLimit)-review.correctionTarget):review.correctionTarget):unknown?'':card?fRound(x.limit-x.balance):x.balance;
@@ -3652,8 +3675,7 @@ fEl('debtCorrectionForm').onsubmit=lockLedgerWrite(async function(e){
  const r={id:review?.id||'fin_'+(globalThis.crypto?.randomUUID?.()||Date.now()+'_'+Math.random().toString(36).slice(2)),type:FINANCE_TYPE,ledgerName:LOAN_LEDGER,action:'debtAdjust',owner:x.owner,payer:x.owner,method:'銀行',debtKind:x.kind,debtName:x.name,amount:delta,date:formatDate(new Date()),memo:'餘額校正',createdAt:review?.createdAt??Date.now(),isDeleted:false,reviewPending:!review,correctionTarget:target};
  if(review)r.updatedAt=review.updatedAt;
  if(card&&x.limit==null)r.creditLimit=limit;if(!card)r.loanCategory=x.loanCategory||inferLoanCategory(x.name);
- if(review&&!confirm('確認剩餘差額？這只校正欠款及可用額度，不會新增日常收支。'))return;
- financeEdit=review||null;try{await commitFinanceRecord(r);}finally{financeEdit=null;}
+ financeEdit=review||null;try{if(await commitFinanceRecord(r)===false)return;}finally{financeEdit=null;}
  alert(review?'校正完成。':'差額已移至日常帳本 → 異常，確認前不會改變餘額。');
  }
  fEl('debtCorrectionDialog').close();correctingDebt=null;reviewingCorrection=null;
@@ -3700,7 +3722,7 @@ window.renderExceptionList=function(){
   const x=debts.get(debtKey(r));const delta=x?fRound(r.correctionTarget-x.balance):r.amount;
   const box=make(`${r.owner}・${r.debtName}`,`欠款差額 ${delta>0?'+':''}${fMoney(delta)}｜目標 ${fMoney(r.correctionTarget)}`);
   const actions=document.createElement('div');actions.className='correction-review-actions';
-  if(x)actions.append(button('校正',()=>openDebtCorrection(x,r)));
+  if(x)actions.append(button('編輯',()=>openDebtCorrection(x,r)));
   actions.append(button('刪除',lockLedgerWrite(async()=>{if(!confirm('取消此筆待校正差額？'))return;try{financeEdit=null;await commitFinanceRecord(r,true);}catch(err){alert('刪除失敗：'+err.message);}})));box.append(actions);
   addRelated(box,records.filter(t=>t.action!=='debtAdjust'&&!FUND_ACTIONS.includes(t.action)&&!STOCK_ACTIONS.includes(t.action)&&!LEGACY_FIN_ACTIONS.includes(t.action)&&debtKey(t)===debtKey(r)));
  }
@@ -3710,8 +3732,57 @@ window.renderExceptionList=function(){
   if(e.amount!==0)actions.append(button('編輯',()=>window.editExpense(e.id)));
   actions.append(button(e.amount===0?'完成':'刪除',()=>window.deleteExpense(e.id)));box.append(actions);
   addRelated(box,records.filter(r=>CASH_ACTIONS.includes(r.action)&&r.method===e.payMethod&&(r.payer===e.user||r.owner===e.user)));
+  const related=box.querySelector('details');for(const t of validExpenseData.filter(t=>!t.financeId&&(isTransferRecord(t)||isCashDepositRecord(t)||isCashWithdrawRecord(t))&&(t.user===e.user||t.parsedTargets?.includes(e.user)))){const row=document.createElement('div');row.className='correction-related-row';const label=document.createElement('span');label.textContent=`${t.date} ${t.subCategory} ${fMoney(t.amount)}`;row.append(label,button('編輯',()=>window.editExpense(t.id)));related.append(row);}
  }
  // The original list continues to show unrelated exceptions only; correction cards replace duplicates.
  if(cashPending.length){const saved=exceptionExpenseData;try{exceptionExpenseData=saved.filter(e=>!isCashCorrection(e));originalExceptionRenderer();if(!exceptionExpenseData.length)list.replaceChildren();}finally{exceptionExpenseData=saved;}}
  list.prepend(panel);
 };
+
+// V15：校正視窗與新增記帳使用相同版型；只調整顯示及表單提交入口。
+fEl('cashCorrectionForm').addEventListener('submit',e=>{e.preventDefault();if(!fEl('adjSubmitBtn').disabled)window.submitBalanceAdjustment();});
+function updateCorrectionViewport(){const v=window.visualViewport;document.documentElement.style.setProperty('--correction-vh',`${v?.height||innerHeight}px`);document.documentElement.style.setProperty('--correction-top',`${v?.offsetTop||0}px`);}
+window.addEventListener('resize',updateCorrectionViewport);window.visualViewport?.addEventListener('resize',updateCorrectionViewport);window.visualViewport?.addEventListener('scroll',updateCorrectionViewport);updateCorrectionViewport();
+
+// V15: preview actual ledger effects before committing any edit.
+function previewDailyBalances(rows,records,owners){
+ const saved=validExpenseData;
+ try{
+  validExpenseData=rows.filter(x=>x&&!x.isDeleted).map(x=>({...x,parsedTargets:String(x.targetUser||x.user||'').split(',').map(y=>y.trim()).filter(Boolean)}));
+  // Unclassified correction entries do not participate in actual balances.
+  validExpenseData=validExpenseData.filter(x=>!isCashCorrection(x)&&(currentLedgerName()==='日常帳本'?!getExceptionReason(x):financeOwners().includes(x.user)&&x.parsedTargets.every(t=>financeOwners().includes(t))));
+  const m=new Map(),funds=fundTotals(records);
+  for(const owner of owners){const b=getUnallocatedBalance(owner);for(const [method,field] of [['現金','cash'],['銀行','bank']]){const f=funds.get(fundKey(owner,method));m.set(owner+'・'+method,fRound(b[field]-(f?.savings||0)-(f?.rent||0)));}}
+  return m;
+ }finally{validExpenseData=saved;}
+}
+function buildReviewRows(old,newRecord,before,after,oldDaily,newDaily){
+ const rows=[],text=x=>x==null||x===''?'—':String(x),add=(label,a,b)=>{if(text(a)!==text(b))rows.push([label,text(a),text(b)]);};
+ const names={date:'日期',type:'收支',action:'交易類型',amount:'金額',user:'付款人',targetUser:'被使用者',payMethod:'付款方式',mainCategory:'大項目',subCategory:'小項目',project:'專案',content:'備註',isRepaid:'已還款',owner:'所有人／還款人',payer:'付款人／收款人',method:'帳戶',stockCode:'股票代號',stockName:'股票名稱',quantity:'股數',unitPrice:'每股價格',fee:'手續費',tax:'交易稅',debtKind:'欠款類型',debtName:'欠款名稱',loanCategory:'貸款分類',creditLimit:'信用卡額度',dailyMain:'大項目',dailySub:'小項目',dailyTarget:'被使用者',dailyProject:'專案',dailyRepaid:'已還款',memo:'備註',correctionTarget:'校正目標',reviewPending:'待校正'};
+ const currency=new Set(['amount','unitPrice','fee','tax','creditLimit','correctionTarget']);
+ const value=(k,v)=>v==null||v===''?'—':currency.has(k)?fMoney(Number(v)):typeof v==='boolean'?(v?'是':'否'):k==='action'?(FIN_ACTION_LABEL[v]||v):v;
+ for(const [key,label] of Object.entries(names))add(label,value(key,old?.[key]),value(key,newRecord?.[key]));
+ const impacts=[];function metric(label,a,b,fmt=fMoney){if(fRound(a)!==fRound(b))impacts.push([label,fmt(a),fmt(b)]);}
+ const bt=financeTotals(before),at=financeTotals(after);
+ for(const k of new Set([...bt.stocks.keys(),...at.stocks.keys()])){const a=bt.stocks.get(k),b=at.stocks.get(k),n=(b||a).owner+'・'+(b||a).code;metric('存款帳本｜'+n+' 股數',a?.quantity||0,b?.quantity||0,x=>String(fRound(x))+' 股');metric('存款帳本｜'+n+' 成本',a?.cost||0,b?.cost||0);metric('存款帳本｜'+n+' 賣出損益',a?.realized||0,b?.realized||0);metric('存款帳本｜'+n+' 賣出金額',a?.sold||0,b?.sold||0);}
+ for(const k of new Set([...bt.debts.keys(),...at.debts.keys()])){const a=bt.debts.get(k),b=at.debts.get(k),n=(b||a).owner+'・'+(b||a).name;metric('貸款帳本｜'+n+' 欠款',a?.balance||0,b?.balance||0);if((b||a).kind==='信用卡'){metric('信用卡｜'+n+' 額度',a?.limit||0,b?.limit||0);metric('日常帳本｜'+n+' 可用',a?.limit==null?0:a.limit-a.balance,b?.limit==null?0:b.limit-b.balance);}}
+ const bf=fundTotals(before),af=fundTotals(after);
+ for(const k of new Set([...bf.keys(),...af.keys()])){const a=bf.get(k),b=af.get(k),n=(b||a).owner+'・'+(b||a).method;metric('存款帳本｜'+n+' 存款',a?.savings||0,b?.savings||0);metric('日常帳本｜'+n+' 房租預留',a?.rent||0,b?.rent||0);}
+ const owners=new Set([...financeOwners(),oldDaily?.user,newDaily?.user,...String(oldDaily?.targetUser||'').split(','),...String(newDaily?.targetUser||'').split(',')].filter(Boolean));
+ // Use only the two changed daily entries plus total allocation differences; this is a delta, not an invented absolute balance.
+ const a=previewDailyBalances([oldDaily],before,owners),b=previewDailyBalances([newDaily],after,owners);
+ for(const k of new Set([...a.keys(),...b.keys()])){const delta=fRound((b.get(k)||0)-(a.get(k)||0));if(delta){if(currentLedgerName()==='日常帳本'){const [owner,method]=k.split('・'),balance=window.getUserBalance(owner)[method==='現金'?'cash':'bank'];impacts.push(['日常帳本｜'+k+' 可用（試算）',fMoney(balance),fMoney(balance+delta)]);}else impacts.push(['日常帳本｜'+k+' 可用差額','—',(delta>0?'+':'')+fMoney(delta)]);}}
+ // Show changes in categorized spending, rather than pretending that a pending anomaly already consumed budget.
+ const budgetMap=e=>{const m=new Map();if(e&&!isCashCorrection(e)&&e.type==='支出'&&(e.mainCategory==='結帳'||isBudgetExpense(e))&&(currentLedgerName()!=='日常帳本'||!getExceptionReason({...e,parsedTargets:String(e.targetUser||e.user||'').split(',').map(x=>x.trim()).filter(Boolean)}))){const targets=[...new Set(String(e.targetUser||e.user||'').split(',').map(x=>x.trim()).filter(Boolean))];for(const t of targets)m.set(t+'・'+mappedCategory(e),Number(e.amount||0)/Math.max(1,targets.length));}return m;};
+ const am=budgetMap(oldDaily),bm=budgetMap(newDaily);for(const k of new Set([...am.keys(),...bm.keys()]))metric('支出統計｜'+k+'（本筆）',am.get(k)||0,bm.get(k)||0);
+ return {rows,impacts};
+}
+function reviewChanges(old,newRecord,before,after,oldDaily,newDaily){
+ const {rows,impacts}=buildReviewRows(old,newRecord,before,after,oldDaily,newDaily);
+ const dialog=fEl('editReviewDialog'),body=fEl('editReviewBody'),prev=fEl('editReviewPrev'),next=fEl('editReviewNext'),back=fEl('editReviewBack'),step=fEl('editReviewStep');
+ const items=[...rows.map(x=>({group:'修正內容',row:x})),...impacts.map(x=>({group:'連動變動',row:x}))];if(!rows.length)items.unshift({group:'修正內容',row:['欄位','無變動','無變動']});if(!impacts.length)items.push({group:'連動變動',row:['金額','無變動','無變動']});
+ return new Promise(resolve=>{let index=0;const pages=[];for(let i=0;i<items.length;i+=3)pages.push(items.slice(i,i+3));
+ const finish=ok=>{dialog.close();resolve(ok);};
+ const render=()=>{body.replaceChildren();let last='';for(const x of pages[index]){if(x.group!==last){const h=document.createElement('strong');h.className='review-section';h.textContent=x.group;body.append(h);last=x.group;}const card=document.createElement('div');card.className='review-change';const label=document.createElement('span');label.textContent=x.row[0];const vals=document.createElement('div');for(const [i,t] of x.row.slice(1).entries()){const v=document.createElement('span');v.textContent=t;v.className=i?'review-after':'review-before';vals.append(v);if(!i){const arrow=document.createElement('span');arrow.textContent='→';vals.append(arrow);}}card.append(label,vals);body.append(card);}step.textContent=(index+1)+'/'+pages.length;prev.hidden=index===0;next.textContent=index===pages.length-1?'確認修正':'下一步';};
+ back.onclick=()=>finish(false);prev.onclick=()=>{if(index>0){index--;render();}};next.onclick=()=>{if(index<pages.length-1){index++;render();}else finish(true);};render();dialog.showModal();});
+}
