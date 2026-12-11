@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
   <title>專業記帳 APP</title>
-  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="style.css?v=migration-20261211-2">
 </head>
 <body>
 
@@ -12,17 +12,19 @@
     <div class="header-left"><select id="globalLedgerSelect"><option value="日常帳本">日常帳本</option><option value="股票帳本">股票帳本</option><option value="貸款帳本">貸款帳本</option></select></div>
     <div class="header-title" id="headerTitle">日概況</div>
     <div class="header-right" style="display: flex; gap: 8px;">
-        <button id="exportBtn" onclick="exportDataToCSV()" style="background: #e1bee7; border: none; padding: 5px 10px; border-radius: 6px; cursor: pointer; font-weight: bold; font-size: 13px; color: #4a148c;">📤 匯出</button>
-        <button id="importBtn" onclick="document.getElementById('importCsvInput').click()" style="background: #ffcc80; border: none; padding: 5px 10px; border-radius: 6px; cursor: pointer; font-weight: bold; font-size: 13px; color: #e65100;">📥 匯入</button>
+        <button id="exportBtn" onclick="exportDataToCSV()" style="background: #e1bee7; border: none; padding: 5px 10px; border-radius: 6px; cursor: pointer; font-weight: bold; font-size: 13px; color: #4a148c;">📤 全部匯出</button>
+        <button id="importBtn" onclick="document.getElementById('importCsvInput').click()" style="background: #ffcc80; border: none; padding: 5px 10px; border-radius: 6px; cursor: pointer; font-weight: bold; font-size: 13px; color: #e65100;">📥 全部匯入</button>
         <input type="file" id="importCsvInput" accept=".csv" style="display:none;" onchange="importDataFromCSV(event)">
     </div>
   </header>
 
   <main class="app-main">
+    <div class="sync-strip" role="status"><span id="syncStatus">正在啟動同步…</span><button id="forceSyncBtn" type="button" disabled>↻ 完整同步</button></div>
     <!-- 1. 明細分頁 -->
     <div id="page-home" class="page active">
       <div id="dailyFinanceLinks" class="finance-actions" hidden><button type="button" onclick="openFinanceForm('buy')">📈 買股票</button><button type="button" onclick="openFinanceForm('sell')">賣股票</button><button type="button" onclick="openFinanceForm('repay')">💳 繳貸款／信用卡</button></div>
       <section id="financePanel" class="list-section" hidden></section>
+      <section id="fundPanel" class="list-section" hidden></section>
       <div class="calendar-section">
         <div class="calendar-header"><button id="prevMonth">◀</button>
           <div class="calendar-selects">
@@ -173,7 +175,7 @@
         </div>
         <div id="manage-content-users" class="manage-content active">
           <div class="section-header"><span>使用者列表</span><button class="add-item-btn-small" onclick="openManageModal('add', '使用者')">+</button></div>
-          <div id="moneyFinanceLinks" class="finance-actions" hidden><button type="button" onclick="openFinanceForm('buy')">買股票</button><button type="button" onclick="openFinanceForm('sell')">賣股票</button><button type="button" onclick="openFinanceForm('repay')">繳貸款／信用卡</button></div><ul id="userList" class="manage-list-v2"></ul>
+          <ul id="userList" class="manage-list-v2"></ul>
         </div>
         <div id="manage-content-ledgers" class="manage-content">
           <div class="section-header"><span>帳本列表</span><button class="add-item-btn-small" onclick="openManageModal('add', '帳本')">+</button></div>
@@ -222,7 +224,7 @@
     <div class="modal-content">
       <span class="close-btn" id="closeModalBtn">&times;</span>
       <h2 style="margin-top:0;">新增記帳</h2>
-      <div id="financeFormLinks" class="finance-actions" hidden><button type="button" onclick="openFinanceFromDaily('buy')">買股票</button><button type="button" onclick="openFinanceFromDaily('sell')">賣股票</button><button type="button" onclick="openFinanceFromDaily('repay')">繳貸款／信用卡</button></div><form id="expenseForm">
+      <div id="financeFormLinks" class="finance-actions" hidden><button type="button" onclick="openFinanceFromDaily('saveDeposit')">存入存款</button><button type="button" onclick="openFinanceFromDaily('rentReserve')">預留房租</button><button type="button" onclick="openFinanceFromDaily('buy')">買股票</button><button type="button" onclick="openFinanceFromDaily('sell')">賣股票</button><button type="button" onclick="openFinanceFromDaily('repay')">繳貸款／信用卡</button></div><form id="expenseForm">
         <input type="hidden" id="expenseId" name="id">
         <input type="hidden" id="expenseOperation" name="operation" value="add">
         <input type="hidden" id="formLedger" name="ledgerName">
@@ -249,7 +251,7 @@
           <div class="col"><label>大項目 <span class="quick-add" onclick="quickAdd('大分類')">➕新增</span></label><select id="mainCategory" name="mainCategory" required></select></div>
           <div class="col"><label>小項目 <span class="quick-add" onclick="quickAdd('小分類')">➕新增</span></label><select id="subCategory" name="subCategory" required></select></div>
         </div>
-        <div class="form-group"><label>專案 (選填) <span class="quick-add" onclick="quickAdd('專案')">➕新增</span></label><select id="project" name="project"><option value="">無</option></select></div>
+        <div class="form-group" id="dailyCardWrap" hidden><label id="dailyCardLabel">信用卡銀行</label><select id="dailyCardSelect"></select><div class="budget-note" id="dailyCardNote"></div></div><div class="form-group"><label>專案 (選填) <span class="quick-add" onclick="quickAdd('專案')">➕新增</span></label><select id="project" name="project"><option value="">無</option></select></div>
         
         <!-- 備註與已還款狀態 -->
         <div class="form-group row" style="align-items: center;">
@@ -286,7 +288,7 @@
   <div id="adjustBalanceModal" class="modal">
     <div class="modal-content">
       <span class="close-btn" onclick="document.getElementById('adjustBalanceModal').style.display='none'">&times;</span>
-      <h2 style="margin-top:0;">校正目前餘額</h2>
+      <h2 style="margin-top:0;">校正實際帳戶餘額（含預留及存款）</h2>
       <div style="background:#f9f9f9; padding:10px; border-radius:6px; margin-bottom:15px; font-size:14px; color:#555;">
         <div>使用者：<span id="adjUserName" style="font-weight:bold; color:#333; font-size:16px;"></span></div>
       </div>
@@ -297,7 +299,7 @@
             <select id="adjAccountType" onchange="updateAdjustDisplay()" style="font-weight:bold; color:#1976d2;">
                 <option value="現金">現金餘額</option>
                 <option value="銀行">銀行餘額</option>
-                <option value="信用卡">信用卡可用餘額</option>
+                
             </select>
         </div>
         <div class="col">
@@ -309,7 +311,7 @@
       </div>
 
       <div class="form-group">
-        <label>請輸入實際可用餘額 (手邊真實金額)</label>
+        <label>請輸入實際帳戶總餘額（含存款及預留房租）</label>
         <input type="number" id="adjActualBalance" required style="font-size:18px; font-weight:bold; color:#1976d2; padding:12px;">
       </div>
       <div id="adjDiffDisplay" style="margin-bottom:15px; font-weight:bold; font-size:14px; min-height:20px;"></div>
@@ -323,11 +325,16 @@
       <label>交易類型<select id="financeAction"><option value="buy">股票買進</option><option value="sell">股票賣出</option><option value="stockOpen">期初持股（不扣日常餘額）</option><option value="debtOpen">期初欠款（不扣日常餘額）</option><option value="debtAdd">新增欠款（僅增加債務）</option><option value="repay">貸款／信用卡還款</option></select></label>
       <div class="form-group row"><div class="col"><label>日期<input type="date" id="financeDate" required></label></div><div class="col"><label>持有人／欠款人<select id="financeOwner" required></select></label></div></div>
       <div id="financeStockFields"><div class="form-group row"><div class="col"><label>股票代號<input id="financeCode" placeholder="0050" maxlength="30"></label></div><div class="col"><label>股票名稱<input id="financeName" placeholder="元大台灣50" maxlength="80"></label></div></div><div class="form-group row"><div class="col"><label>股數<input type="number" id="financeQty" min="1" step="1" inputmode="numeric"></label></div><div class="col"><label>每股價格／期初成本<input type="number" id="financePrice" min="0" step="0.000001"></label></div></div><div class="form-group row"><div class="col"><label>手續費<input type="number" id="financeFee" min="0" step="0.01" value="0"></label></div><div class="col" id="financeTaxWrap"><label>交易稅<input type="number" id="financeTax" min="0" step="0.01" value="0"></label></div></div></div>
-      <div id="financeDebtFields" hidden><label>欠款類型<select id="financeDebtKind"><option>貸款</option><option>信用卡</option></select></label><label id="financeDebtNameWrap">貸款／信用卡名稱<input id="financeDebtName" placeholder="例如：車貸、台新信用卡" maxlength="100"></label><label id="financeDebtSelectWrap" hidden>選擇既有欠款<select id="financeDebtSelect"></select></label><label>金額（本金及利息合計）<input type="number" id="financeAmount" min="0.01" step="0.01"></label></div>
+      <div id="financeDebtFields" hidden><label>欠款類型<select id="financeDebtKind"><option>貸款</option><option>信用卡</option></select></label><label id="financeDebtNameWrap">貸款／信用卡名稱<input id="financeDebtName" placeholder="例如：車貸、台新信用卡" maxlength="100"></label><label id="financeDebtSelectWrap" hidden>選擇既有欠款<select id="financeDebtSelect"></select></label><label id="financeAmountLabel">金額（本金及利息合計）<input type="number" id="financeAmount" min="0" step="0.01"></label><label id="financeCreditLimitWrap" hidden>信用卡總額度（未提供可留空）<input type="number" id="financeCreditLimit" min="0" step="1" placeholder="未設定"></label></div>
       <div id="financeCashFields" class="form-group row"><div class="col"><label>日常付款／收款人<select id="financePayer"></select></label></div><div class="col"><label>日常帳戶<select id="financeMethod"><option>銀行</option><option>現金</option></select></label></div></div>
       <label>備註<input id="financeMemo" maxlength="500"></label><div id="financePreview" class="finance-preview"></div>
       <button type="submit" id="financeSave" class="submit-btn">儲存並連動</button>
     </form></div></div>
-  <script type="module" src="script.js"></script>
+<div id="fundModal" class="modal"><div class="modal-content finance-modal-content">
+<span class="close-btn" onclick="document.getElementById('fundModal').style.display='none'">&times;</span><h2 id="fundTitle">資金管理</h2>
+<form id="fundForm"><label>操作<select id="fundAction"></select></label>
+<div class="form-group row"><div class="col"><label>資金所有人／付款人<select id="fundOwner" required></select></label></div><div class="col"><label>帳戶<select id="fundMethod"><option>銀行</option><option>現金</option></select></label></div></div>
+<label>日期<input type="date" id="fundDate" required></label><label>金額<input type="number" id="fundAmount" min="0.01" step="0.01" required></label><label id="fundTargetWrap" hidden>被使用者<select id="fundTarget"></select></label><label>備註<input id="fundMemo" maxlength="500"></label><div class="finance-preview" id="fundPreview"></div><button type="submit" class="submit-btn" id="fundSave">儲存並連動</button></form></div></div>
+  <script type="module" src="script.js?v=20261211-funds-rent-v1" onerror="document.getElementById('syncStatus').textContent='程式載入失敗，請確認 script.js 已上傳及 Firebase SDK 可連線。'"></script>
 </body>
 </html>

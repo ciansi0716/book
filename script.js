@@ -26,7 +26,7 @@ const STOCK_LEDGER = '股票帳本';
 const LOAN_LEDGER='貸款帳本';
 const BUILTIN_LEDGERS = ['日常帳本', STOCK_LEDGER, LOAN_LEDGER];
 const STOCK_CATEGORY_DEFS = [
-    ['股票交易','📈',['股票買進','股票賣出','期初持股']],
+    ['股票交易','📈',['股票買進','股票賣出','期初持股','歷史股票支出','歷史股票收入']],
     ['股票收益','💰',['現金股利','其他投資收入']],
     ['交易費用','🧾',['券商手續費','證券交易稅','其他交易費用']]
 ];
@@ -227,40 +227,29 @@ async function migrateLegacyNonExpenseData(ledger) {
 // ==========================================
 // CSV 匯出 / 匯入邏輯
 // ==========================================
-window.exportDataToCSV = function() {
-    const allExpenses = [...validExpenseData, ...exceptionExpenseData];
-    if(allExpenses.length === 0) {
-        alert('目前帳本沒有任何明細可供匯出！');
-        return;
-    }
-
-    const headers = ['id', 'date', 'type', 'amount', 'payMethod', 'user', 'targetUser', 'mainCategory', 'subCategory', 'project', 'content', 'ledgerName', 'isRepaid','financeId','financeAction','stockCode','stockName','quantity','unitPrice','fee','tax','debtName','debtKind'];
-    const csvRows = [];
-    csvRows.push(headers.join(','));
-
-    allExpenses.forEach(e => {
-        const row = headers.map(header => {
-            let val = e[header] !== undefined ? String(e[header]) : '';
-            if (val.includes(',') || val.includes('"') || val.includes('\n') || val.includes('\r')) {
-                val = `"${val.replace(/"/g, '""')}"`;
-            }
-            return val;
-        });
-        csvRows.push(row.join(','));
-    });
-
-    const csvString = '\uFEFF' + csvRows.join('\n');
-    const blob = new Blob([csvString], { type: 'text/csv;charset=utf-8;' });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    
-    const ledgerName = document.getElementById('globalLedgerSelect').value || '記帳資料';
-    link.setAttribute('download', `${ledgerName}_${formatDate(new Date())}.csv`);
-    
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
+const UNIFIED_CSV_HEADERS = ["id", "date", "type", "amount", "payMethod", "user", "targetUser", "mainCategory", "subCategory", "project", "content", "ledgerName", "isRepaid", "legacyFinanceAction", "legacyTarget", "legacyMain", "legacySub", "financeId", "financeAction", "stockCode", "stockName", "quantity", "unitPrice", "fee", "tax", "debtName", "debtKind", "createdAt", "financeMemo", "creditLimit", "dailyTarget", "dailyMain", "dailySub", "dailyProject", "dailyRepaid"];
+const FAMILY_OPENING_ROWS = [{"id":"fin_open_20261211_wife_0050","date":"2026-12-11","type":"支出","amount":"41538","payMethod":"銀行","user":"老婆","targetUser":"老婆","mainCategory":"股票交易","subCategory":"期初持股","project":"","content":"券商庫存快照；市價 86.15 元；歷史配息 358 元；券商損益 10028 元（僅供參考，不計入日常收支）","ledgerName":"股票帳本","isRepaid":"true","legacyFinanceAction":"","legacyTarget":"","legacyMain":"","legacySub":"","financeId":"fin_open_20261211_wife_0050","financeAction":"stockOpen","stockCode":"0050","stockName":"元大台灣50","quantity":"600","unitPrice":"69.230000","fee":"0","tax":"0","createdAt":"0","financeMemo":"券商庫存快照；市價 86.15 元；歷史配息 358 元；券商損益 10028 元（僅供參考，不計入日常收支）"},{"id":"fin_open_20261211_wife_00878","date":"2026-12-11","type":"支出","amount":"12370","payMethod":"銀行","user":"老婆","targetUser":"老婆","mainCategory":"股票交易","subCategory":"期初持股","project":"","content":"券商庫存快照；市價 27.50 元；歷史配息 500 元；券商損益 -1401 元（僅供參考，不計入日常收支）","ledgerName":"股票帳本","isRepaid":"true","legacyFinanceAction":"","legacyTarget":"","legacyMain":"","legacySub":"","financeId":"fin_open_20261211_wife_00878","financeAction":"stockOpen","stockCode":"00878","stockName":"國泰永續高股息","quantity":"400","unitPrice":"30.925000","fee":"0","tax":"0","createdAt":"0","financeMemo":"券商庫存快照；市價 27.50 元；歷史配息 500 元；券商損益 -1401 元（僅供參考，不計入日常收支）"},{"id":"fin_open_20261211_wife_2330","date":"2026-12-11","type":"支出","amount":"132041","payMethod":"銀行","user":"老婆","targetUser":"老婆","mainCategory":"股票交易","subCategory":"期初持股","project":"","content":"券商庫存快照；市價 2010 元；歷史配息 1516 元；券商損益 28048 元（僅供參考，不計入日常收支）","ledgerName":"股票帳本","isRepaid":"true","legacyFinanceAction":"","legacyTarget":"","legacyMain":"","legacySub":"","financeId":"fin_open_20261211_wife_2330","financeAction":"stockOpen","stockCode":"2330","stockName":"台積電","quantity":"80","unitPrice":"1650.512500","fee":"0","tax":"0","createdAt":"0","financeMemo":"券商庫存快照；市價 2010 元；歷史配息 1516 元；券商損益 28048 元（僅供參考，不計入日常收支）"},{"id":"fin_open_20261211_wife_2887","date":"2026-12-11","type":"支出","amount":"14512","payMethod":"銀行","user":"老婆","targetUser":"老婆","mainCategory":"股票交易","subCategory":"期初持股","project":"","content":"券商庫存快照；市價 30.85 元；歷史配息 0 元；券商損益 -2229 元（僅供參考，不計入日常收支）","ledgerName":"股票帳本","isRepaid":"true","legacyFinanceAction":"","legacyTarget":"","legacyMain":"","legacySub":"","financeId":"fin_open_20261211_wife_2887","financeAction":"stockOpen","stockCode":"2887","stockName":"台新新光金","quantity":"400","unitPrice":"36.280000","fee":"0","tax":"0","createdAt":"0","financeMemo":"券商庫存快照；市價 30.85 元；歷史配息 0 元；券商損益 -2229 元（僅供參考，不計入日常收支）"},{"id":"fin_open_20261211_wife_3189","date":"2026-12-11","type":"支出","amount":"35866","payMethod":"銀行","user":"老婆","targetUser":"老婆","mainCategory":"股票交易","subCategory":"期初持股","project":"","content":"券商庫存快照；老婆所有：兩帳戶分別 27 股／20,599 元、29 股／15,267 元；市價 427.50 元；歷史配息 9 元；券商損益 -12,038 元（僅供參考，不計入日常收支）","ledgerName":"股票帳本","isRepaid":"true","legacyFinanceAction":"","legacyTarget":"","legacyMain":"","legacySub":"","financeId":"fin_open_20261211_wife_3189","financeAction":"stockOpen","stockCode":"3189","stockName":"景碩","quantity":"56","unitPrice":"640.464286","fee":"0","tax":"0","createdAt":"0","financeMemo":"券商庫存快照；老婆所有：兩帳戶分別 27 股／20,599 元、29 股／15,267 元；市價 427.50 元；歷史配息 9 元；券商損益 -12,038 元（僅供參考，不計入日常收支）"},{"id":"fin_open_20261211_husband_0050","date":"2026-12-11","type":"支出","amount":"69540","payMethod":"銀行","user":"老公","targetUser":"老公","mainCategory":"股票交易","subCategory":"期初持股","project":"","content":"券商庫存快照；市價 86.15 元；歷史配息 0 元；券商損益 -12,903 元（僅供參考，不計入日常收支）","ledgerName":"股票帳本","isRepaid":"true","legacyFinanceAction":"","legacyTarget":"","legacyMain":"","legacySub":"","financeId":"fin_open_20261211_husband_0050","financeAction":"stockOpen","stockCode":"0050","stockName":"元大台灣50","quantity":"659","unitPrice":"105.523520","fee":"0","tax":"0","createdAt":"0","financeMemo":"券商庫存快照；市價 86.15 元；歷史配息 0 元；券商損益 -12,903 元（僅供參考，不計入日常收支）"},{"id":"fin_open_20261211_wife_cathay_credit","date":"2026-12-11","type":"收入","amount":"26394","payMethod":"銀行","user":"老婆","targetUser":"老婆","mainCategory":"信用卡債務","subCategory":"期初信用卡","project":"","content":"2026-12-11 信用卡剩餘欠款快照；不重複扣除日常餘額，歷史還款不再扣減此期初欠款。","ledgerName":"貸款帳本","isRepaid":"true","financeId":"fin_open_20261211_wife_cathay_credit","financeAction":"debtOpen","debtName":"國泰信用卡","debtKind":"信用卡","createdAt":"0","financeMemo":"2026-12-11 信用卡剩餘欠款快照；不重複扣除日常餘額，歷史還款不再扣減此期初欠款。","creditLimit":"30000"},{"id":"fin_open_20261211_wife_ctbc_credit","date":"2026-12-11","type":"收入","amount":"15853","payMethod":"銀行","user":"老婆","targetUser":"老婆","mainCategory":"信用卡債務","subCategory":"期初信用卡","project":"","content":"2026-12-11 期初已使用額度：20,000 − 4,147 = 15,853；不重複扣除日常餘額。","ledgerName":"貸款帳本","isRepaid":"true","financeId":"fin_open_20261211_wife_ctbc_credit","financeAction":"debtOpen","debtName":"中信信用卡","debtKind":"信用卡","createdAt":"0","financeMemo":"2026-12-11 期初已使用額度：20,000 − 4,147 = 15,853；不重複扣除日常餘額。","creditLimit":"20000"}];
+const UNIFIED_LEDGERS=['日常帳本','股票帳本','貸款帳本'];
+function unifiedCsvRow(r){
+    if(LEGACY_FIN_ACTIONS.includes(r.action))return {...legacyDailyExpense(r),createdAt:r.createdAt||0,financeMemo:r.memo||''};
+    return {...financeViewExpense(r),user:r.payer||r.owner,targetUser:r.owner,content:r.memo||'',financeMemo:r.memo||'',createdAt:r.createdAt||0,creditLimit:r.creditLimit??'',dailyTarget:r.dailyTarget||'',dailyMain:r.dailyMain||'',dailySub:r.dailySub||'',dailyProject:r.dailyProject||'',dailyRepaid:r.dailyRepaid??''};
+}
+window.exportDataToCSV = async function(){
+    if(isSyncing||pendingLedgerWrites)return;
+    const btn=document.getElementById('exportBtn'),imp=document.getElementById('importBtn'),sel=document.getElementById('globalLedgerSelect');
+    pendingLedgerWrites++;btn.disabled=true;imp.disabled=true;sel.disabled=true;
+    try{
+        const [snap,links]=await Promise.all([getDocs(collection(db,'expenses')),latestFinanceRecords()]);
+        const ids=new Set(links.map(r=>String(r.id)));
+        const rows=snap.docs.map(d=>({...d.data(),id:d.id})).filter(e=>e.isDeleted!==true&&UNIFIED_LEDGERS.includes(e.ledgerName)&&!ids.has(e.id)&&!e.financeId);
+        rows.push(...links.map(unifiedCsvRow));
+        if(!rows.length)return alert('三個帳本目前沒有可匯出的明細。');
+        rows.sort((a,b)=>String(a.date).localeCompare(String(b.date))||String(a.id).localeCompare(String(b.id)));
+        const escape=v=>{const t=String(v??'');return /[,"\r\n]/.test(t)?'"'+t.replace(/"/g,'""')+'"':t;};
+        const csv='\uFEFF'+[UNIFIED_CSV_HEADERS.join(','),...rows.map(r=>UNIFIED_CSV_HEADERS.map(k=>escape(r[k])).join(','))].join('\r\n');
+        const url=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8;'}));
+        const a=document.createElement('a');a.href=url;a.download='家庭三帳本_'+formatDate(new Date())+'.csv';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);
+    }catch(err){alert('三帳本匯出失敗：'+err.message);}finally{pendingLedgerWrites--;btn.disabled=false;imp.disabled=false;sel.disabled=false;}
 };
 
 function parseCSV(text) {
@@ -305,105 +294,80 @@ function parseCSV(text) {
     return result;
 }
 
-window.importDataFromCSV = async function(event) {
-    const file = event.target.files[0];
-    if (!file) return;
-
-    if(!confirm(`確定要匯入「${file.name}」的資料嗎？\n(若有重複的資料 ID 將會被覆蓋更新)`)) {
-        event.target.value = '';
-        return;
+// 一個 CSV 只存一份金融主交易；日常現金流由主交易產生。
+function unifiedFinanceRecord(item,prior,ts){
+    if(item.legacyFinanceAction||LEGACY_FIN_ACTIONS.includes(item.financeAction))return legacyFinanceRecord({...item,legacyFinanceAction:item.legacyFinanceAction||item.financeAction},ts);
+    const action=item.financeAction,stock=STOCK_ACTIONS.includes(action),cash=CASH_ACTIONS.includes(action),owner=item.targetUser||item.user;
+    if(FUND_ACTIONS.includes(action)){const r={id:item.id,type:FINANCE_TYPE,ledgerName:fundLedger(action),action,owner,payer:item.user||owner,method:item.payMethod,date:item.date,amount:Number(item.amount),memo:item.financeMemo||item.content||'',createdAt:Number(item.createdAt||prior?.createdAt||0),updatedAt:ts,isDeleted:false,dailyTarget:item.dailyTarget||owner,dailyProject:item.dailyProject||'',dailyRepaid:item.dailyRepaid==='true'||item.dailyRepaid===true};validateFund(r);if(item.ledgerName!==r.ledgerName&&item.ledgerName!=='日常帳本')throw Error('資金帳本不符');return r;}
+    if(!stock&&!['debtOpen','debtAdd','repay','cardSpend'].includes(action))throw Error('不支援的連動類型：'+action);
+    const ledger=stock?STOCK_LEDGER:LOAN_LEDGER;
+    const amount=Number(item.amount),payer=cash?(item.user||owner):owner,method=item.payMethod==='存款'?'銀行':item.payMethod||'銀行';
+    if(item.ledgerName!==ledger&&!(cash&&item.ledgerName==='日常帳本'))throw Error('連動帳本不符：'+item.id);
+    if(!financeOwners().includes(owner)||!financeOwners().includes(payer)||!['銀行','現金','信用卡'].includes(method)||!Number.isFinite(amount)||(amount<0||amount===0&&!(action==='debtOpen'&&item.debtKind==='信用卡'))||!/^\d{4}-\d{2}-\d{2}$/.test(item.date))throw Error('連動資料不完整：'+item.id);
+    const createdAt=item.createdAt!==undefined&&item.createdAt!==''?Number(item.createdAt):prior?.createdAt??(action==='stockOpen'||action==='debtOpen'?0:Number(item.id)||Date.parse(item.date));
+    const r={id:item.id,type:FINANCE_TYPE,ledgerName:ledger,action,owner,payer,method,date:item.date,amount,memo:item.financeMemo||item.content||'',createdAt:Number.isFinite(createdAt)?createdAt:0,updatedAt:ts,isDeleted:false};
+    if(stock){r.stockCode=String(item.stockCode||'').trim().toUpperCase();r.stockName=item.stockName||'';r.quantity=Number(item.quantity);r.unitPrice=Number(item.unitPrice);r.fee=Number(item.fee||0);r.tax=Number(item.tax||0);
+      if(!r.stockCode||!Number.isInteger(r.quantity)||r.quantity<=0||!Number.isFinite(r.unitPrice)||r.unitPrice<=0||![r.fee,r.tax].every(v=>Number.isFinite(v)&&v>=0)||Math.abs(fRound(r.quantity*r.unitPrice+(action==='sell'?-r.fee-r.tax:r.fee))-amount)>0.011)throw Error('股票股數、單價或成本不符：'+item.id);
+    }else{r.debtName=String(item.debtName||'').trim();r.debtKind=item.debtKind;if(!r.debtName||!['貸款','信用卡'].includes(r.debtKind))throw Error('欠款名稱或種類不完整：'+item.id);
+      if(action==='debtOpen'&&r.debtKind==='信用卡'){const v=item.creditLimit;if(v!==undefined&&v!==''){r.creditLimit=Number(v);if(!Number.isSafeInteger(r.creditLimit)||r.creditLimit<0)throw Error('信用卡額度無效');}else if(prior?.creditLimit!=null)r.creditLimit=prior.creditLimit;}
+      if(action==='cardSpend'){if(r.debtKind!=='信用卡'||method!=='信用卡'||!item.dailyMain||!item.dailySub||!item.dailyTarget||owner!==payer)throw Error('刷卡資料不完整：'+item.id);Object.assign(r,{dailyMain:item.dailyMain,dailySub:item.dailySub,dailyTarget:item.dailyTarget,dailyProject:item.dailyProject||'',dailyRepaid:item.dailyRepaid===true||item.dailyRepaid==='true'});}
     }
-
-    const reader = new FileReader();
-    const importButton=document.getElementById('importBtn');
-    importButton.disabled=true;
-    pendingLedgerWrites++;
-    reader.onerror=()=>{pendingLedgerWrites--;importButton.disabled=false;event.target.value='';alert('讀取 CSV 失敗。');};
-    reader.onload = async function(e) {
-        try {
-        const text = e.target.result;
-        const rows = parseCSV(text);
-        
-        if (rows.length <= 1) {
-            alert('檔案是空的或格式錯誤！');
-            event.target.value = '';
-            return;
-        }
-
-        let headers = rows[0].map(h => h.trim());
-        if (headers[0].charCodeAt(0) === 0xFEFF) {
-            headers[0] = headers[0].slice(1);
-        }
-
-        const requiredHeaders = ['id', 'date', 'type', 'amount', 'payMethod', 'user', 'mainCategory', 'subCategory'];
-        const missingHeaders = requiredHeaders.filter(rh => !headers.includes(rh));
-        if (missingHeaders.length > 0) {
-            alert(`CSV 檔案缺少必要欄位：${missingHeaders.join(', ')}`);
-            event.target.value = '';
-            return;
-        }
-
-        const btn = document.getElementById('importBtn');
-        const originalText = btn.innerText;
-        btn.innerText = "匯入中...⏳"; btn.disabled = true;
-
-        try {
-            const currentLedger = document.getElementById('globalLedgerSelect').value;
-            const nowTs = getSyncTimestamp();
-            const promises = [];
-            const importedForCurrentLedger = [];
-
-            for (let i = 1; i < rows.length; i++) {
-                const cols = rows[i];
-                if (cols.length === 1 && cols[0] === '') continue;
-
-                const item = {};
-                headers.forEach((h, index) => {
-                    item[h] = cols[index] !== undefined ? cols[index] : '';
-                });
-
-                if (!item.id || !item.date) continue;
-                if(item.financeId||String(item.id).startsWith('fin_'))continue; // 連動記錄不可用普通 CSV 覆蓋 
-                
-                item.amount = Number(item.amount) || 0;
-                if (!item.targetUser) item.targetUser = item.user;
-                if (!item.ledgerName) item.ledgerName = currentLedger;
-                if (item.isRepaid === 'true') item.isRepaid = true;
-                if (item.isRepaid === 'false') item.isRepaid = false;
-                if (needsLegacyNonExpenseMigration(item)) {
-                    if (item.mainCategory === '結帳' && !item.subCategory) item.subCategory = '結帳';
-                    item.mainCategory = NON_EXPENSE_MAIN;
-                }
-                item.isDeleted = false;
-                item.updatedAt = nowTs;
-
-                promises.push(setDoc(doc(db, "expenses", String(item.id)), item));
-                if (item.ledgerName === currentLedger) {
-                    importedForCurrentLedger.push(item);
-                }
+    return r;
+}
+async function importUnifiedRows(rows){
+    if(isSyncing||pendingLedgerWrites)throw Error('目前正在同步，請稍後再操作。');
+    const btn=document.getElementById('importBtn'),exp=document.getElementById('exportBtn'),sel=document.getElementById('globalLedgerSelect');
+    pendingLedgerWrites++;btn.disabled=true;exp.disabled=true;sel.disabled=true;const old=btn.innerText;btn.innerText='匯入中…';
+    let committed=0;
+    try{
+        const remote=await latestFinanceRecords(),existing=new Map(remote.map(r=>[String(r.id),r])),next=new Map(existing),pending=[],seen=new Set();let skipped=0,financial=0;
+        for(const raw of rows){
+            const item={...raw,id:String(raw.id||'').trim()};if(!item.id||!item.date)throw Error('有明細缺少 ID 或日期。');
+            if(!/^\d{4}-\d{2}-\d{2}$/.test(item.date)||!Number.isFinite(Number(item.amount))||item.amount==='')throw Error('日期或金額無效：'+item.id);
+            if(seen.has(item.id))throw Error('CSV 有重複 ID：'+item.id+'；每筆金融交易只需一列。');seen.add(item.id);
+            const prior=existing.get(item.id);
+            if(item.financeAction||item.legacyFinanceAction){
+                if(item.financeId&&item.financeId!==item.id)throw Error('連動 ID 不一致：'+item.id);
+                const record=unifiedFinanceRecord(item,prior,getSyncTimestamp());
+                // 相同 ID 更新；不同 ID 的庫存快照若已有正式交易，不再疊加。
+                if(record.action==='stockOpen'&&!prior&&[...next.values()].some(x=>STOCK_ACTIONS.includes(x.action)&&x.owner===record.owner&&x.stockCode===record.stockCode)){skipped++;continue;}
+                if(record.action==='debtOpen'&&!prior&&[...next.values()].some(x=>['debtOpen','debtAdd','repay'].includes(x.action)&&debtKey(x)===debtKey(record))){skipped++;continue;}
+                next.set(record.id,record);pending.push({record,daily:financeDailyExpense(record),prior});financial++;continue;
             }
-
-            await Promise.all(promises);
-            await updateSyncMeta('expense', nowTs);
-
-            // 直接更新本機陣列與快取（免重抓整個資料庫）
-            const map = new Map(rawExpensesList.map(x => [String(x.id), x]));
-            importedForCurrentLedger.forEach(item => map.set(String(item.id), item));
-            rawExpensesList = Array.from(map.values());
-            saveCurrentCache(currentLedger);
-            processAndRenderAll();
-
-            alert(`🎉 成功匯入 ${promises.length} 筆一般資料！連動股票／貸款紀錄不透過一般 CSV 匯入，以免破壞同步。`);
-        } catch (err) {
-            console.error(err);
-            alert("匯入發生錯誤：" + err.message);
-        } finally {
-            btn.innerText = originalText; btn.disabled = false;
-            event.target.value = ''; 
+            if(item.financeId||prior||item.id.startsWith('fin_'))throw Error('連動資料缺少交易類型，拒絕當成普通明細覆蓋：'+item.id);
+            item.ledgerName=item.ledgerName||currentLedgerName();if(!UNIFIED_LEDGERS.includes(item.ledgerName))throw Error('未知帳本：'+item.ledgerName);
+            item.amount=Number(item.amount);item.targetUser=item.targetUser||item.user;
+            item.isRepaid=item.isRepaid===true||item.isRepaid==='true';item.isDeleted=false;
+            if(needsLegacyNonExpenseMigration(item)){if(item.mainCategory==='結帳'&&!item.subCategory)item.subCategory='結帳';item.mainCategory=NON_EXPENSE_MAIN;}
+            if(item.ledgerName==='日常帳本'){const mapped=mappedCategory(item);if(mapped!==item.mainCategory&&appData['大分類'].some(c=>c.name===mapped)&&appData['小分類'].some(c=>c.parentName===mapped&&c.name===item.subCategory))item.mainCategory=mapped;}
+            for(const k of ['financeId','financeAction','financeMemo','createdAt','stockCode','stockName','quantity','unitPrice','fee','tax','debtName','debtKind','legacyFinanceAction','legacyTarget','legacyMain','legacySub'])delete item[k];
+            pending.push({daily:item});
         }
-        } finally {pendingLedgerWrites--;importButton.disabled=false;}
-    };
-    reader.readAsText(file);
+        financeTotals([...next.values()],true);
+        // 一批內主檔及對應現金流一起寫入；失敗後可用同一 CSV 重試。
+        for(let i=0;i<pending.length;i+=150){const chunk=pending.slice(i,i+150),batch=writeBatch(db),ts=getSyncTimestamp();let hasCash=false,hasFinance=false;
+            for(const {daily,record,prior} of chunk){
+                if(record){record.updatedAt=ts;batch.set(doc(db,'manageData',record.id),record);hasFinance=true;}
+                if(daily){daily.updatedAt=ts;batch.set(doc(db,'expenses',daily.id),daily);hasCash=true;}
+                else if(prior&&CASH_ACTIONS.includes(prior.action)){batch.set(doc(db,'expenses',record.id),{id:record.id,ledgerName:'日常帳本',isDeleted:true,updatedAt:ts},{merge:true});hasCash=true;}
+            }
+            batch.set(doc(db,'manageData',SYNC_META_DOC_ID),{id:SYNC_META_DOC_ID,type:SYNC_META_TYPE,...(hasCash?{expenseUpdatedAt:ts}:{}),...(hasFinance?{manageUpdatedAt:ts}:{})},{merge:true});await batch.commit();committed+=chunk.length;
+        }
+        alert(`匯入完成：${pending.length-financial} 筆一般明細、${financial} 筆金融交易（同 ID 已更新）；${skipped} 筆不同 ID 且已有交易的期初資料未重複加入。CSV 未包含的資料保留。`);
+    }catch(err){throw Error(err.message+(committed?`（已完成 ${committed} 筆，可重新匯入同檔續作。）`:''));}
+    finally{for(const ledger of UNIFIED_LEDGERS){const k=getCacheKeys(ledger);localStorage.removeItem(k.expSync);localStorage.removeItem(k.manageSync);}pendingLedgerWrites--;btn.innerText=old;btn.disabled=false;exp.disabled=false;sel.disabled=false;await window.fetchData({force:true});}
+}
+window.importDataFromCSV=async function(event){
+    const file=event.target.files[0];if(!file)return;
+    try{if(!confirm(`匯入「${file.name}」至三個帳本？\n相同 ID 覆蓋，其他既有資料保留。`))return;
+        const rows=parseCSV(await file.text());if(rows.length<2)throw Error('CSV 沒有資料。');const headers=rows.shift().map(h=>h.trim().replace(/^\uFEFF/,''));
+        if(!['id','date','type','amount','payMethod','user','mainCategory','subCategory'].every(h=>headers.includes(h)))throw Error('CSV 缺少必要欄位。');
+        const data=rows.filter(r=>r.some(v=>v!=='')).map(cols=>Object.fromEntries(headers.map((h,i)=>[h,cols[i]??''])));await importUnifiedRows(data);
+    }catch(err){alert('匯入失敗：'+err.message);}finally{event.target.value='';}
+};
+window.importFamilyOpening=async function(){
+    if(!confirm('登記 2026/12/11 的夫妻期初持股與國泰、中信信用卡欠款？同一 ID 更新、已有不同 ID 正式交易的股票略過，不會扣除存款。'))return;
+    try{await importUnifiedRows(FAMILY_OPENING_ROWS);}catch(err){alert('匯入家庭期初資料失敗：'+err.message);}
 };
 
 // ==========================================
@@ -595,11 +559,19 @@ document.addEventListener('DOMContentLoaded', function() {
         globalSel.value = savedLedger;
     }
 
-    initUI();
-    initBudgetUI();
-    initFinanceUI();
-    initDateSelects(); 
-    window.fetchData(); 
+    try {
+        initUI();
+        initDateSelects();
+        initBudgetUI();
+        initFinanceUI();
+        const syncBtn = document.getElementById('forceSyncBtn');
+        syncBtn.disabled = false;
+        syncBtn.onclick = () => window.fetchData({ force: true });
+        window.fetchData();
+    } catch (err) {
+        console.error('Startup Error:', err);
+        setSyncStatus('啟動失敗：' + err.message, true);
+    } 
 
     // 切回網頁或解除手機鎖定時，自動靜默檢查有無新資料（最多花 1 次讀取）
     document.addEventListener('visibilitychange', function() {
@@ -637,17 +609,18 @@ function processAndRenderAll() {
 
     // 股票專用分類只在股票帳本加入；不寫入、不修改家庭分類。
     if (isFinanceLedger()) {
-        for (const [name,icon,subs] of (isStockLedger()?STOCK_CATEGORY_DEFS:[['貸款債務','🏦',['期初貸款','新增貸款','貸款還款']],['信用卡債務','💳',['期初信用卡','新增信用卡欠款','信用卡還款']]])) {
+        for (const [name,icon,subs] of (isStockLedger()?STOCK_CATEGORY_DEFS:[['貸款債務','🏦',['期初貸款','新增貸款','貸款還款','歷史貸款還款']],['信用卡債務','💳',['期初信用卡','新增信用卡欠款','信用卡還款','歷史信用卡還款','刷卡消費']]])) {
             if (!appData['大分類'].some(c=>c.name===name)) appData['大分類'].unshift({id:'builtin_stock_main_'+name,name,icon,builtin:true});
             for (const sub of subs) if (!appData['小分類'].some(c=>c.parentName===name&&c.name===sub)) appData['小分類'].push({id:'builtin_stock_sub_'+sub,name:sub,parentName:name,icon,builtin:true});
         }
     }
     if(currentLedgerName()==='日常帳本'){
-      for(const [main,sub] of [[NON_EXPENSE_MAIN,'股票買進'],[NON_EXPENSE_MAIN,'股票賣出'],['固定支出','貸款'],[NON_EXPENSE_MAIN,'繳信用卡']]){
+      for(const [main,sub] of [[NON_EXPENSE_MAIN,'股票買進'],[NON_EXPENSE_MAIN,'股票賣出'],[NON_EXPENSE_MAIN,'歷史股票支出'],[NON_EXPENSE_MAIN,'歷史股票收入'],['固定支出','貸款'],[NON_EXPENSE_MAIN,'繳信用卡'],[NON_EXPENSE_MAIN,'存入存款'],[NON_EXPENSE_MAIN,'取出存款'],[NON_EXPENSE_MAIN,'預留房租'],[NON_EXPENSE_MAIN,'解除房租預留'],['固定支出','房租']]){
         if(!appData['大分類'].some(x=>x.name===main))appData['大分類'].push({id:'builtin_stock_main_'+main,name:main,icon:'🏦'});
         if(!appData['小分類'].some(x=>x.parentName===main&&x.name===sub))appData['小分類'].push({id:'builtin_stock_sub_'+sub,name:sub,parentName:main,icon:'💰'});
       }
     }
+    if(isStockLedger()){if(!appData['大分類'].some(c=>c.name==='存款'))appData['大分類'].push({id:'builtin_stock_main_savings',name:'存款',icon:'💰'});for(const name of ['存入存款','取出存款'])if(!appData['小分類'].some(c=>c.parentName==='存款'&&c.name===name))appData['小分類'].push({id:'builtin_stock_sub_'+name,name,parentName:'存款',icon:'💰'});}
     refreshLedgerMode();
     validExpenseData = [];
     exceptionExpenseData = [];
@@ -677,7 +650,7 @@ function processAndRenderAll() {
 
         let rawTarget = e.targetUser || e.user || '';
         e.parsedTargets = rawTarget.split(',').map(x=>x.trim()).filter(x=>x);
-        e.isShared = !e.financeId && (e.parsedTargets.length > 1 || (e.parsedTargets.length === 1 && e.parsedTargets[0] !== e.user));
+        e.isShared = (!e.financeId || ['cardSpend','rentPay'].includes(e.financeAction)) && (e.parsedTargets.length > 1 || (e.parsedTargets.length === 1 && e.parsedTargets[0] !== e.user));
         e.isRepaidBool = e.isRepaid === true || e.isRepaid === 'true';
 
         let reason = getExceptionReason(e);
@@ -694,14 +667,22 @@ function processAndRenderAll() {
     window.renderChart();
     window.renderDailyList(); 
     renderFinancePanel();
+    renderFundPanel();
     window.renderExceptionList();
 
     if (document.getElementById('page-chart-detail').classList.contains('active')) window.openChartDetail(currentChartDetailLabel);
     if (document.getElementById('page-compare').classList.contains('active')) window.renderComparePage();
 }
 
+function setSyncStatus(message, error=false) {
+    const el = document.getElementById('syncStatus');
+    if (el) { el.textContent = message; el.classList.toggle('sync-error', error); }
+}
 window.fetchData = async function(options = {}) {
     if (isSyncing || pendingLedgerWrites) return;
+    const syncBtn = document.getElementById('forceSyncBtn');
+    if (syncBtn) syncBtn.disabled = true;
+    setSyncStatus('正在連線 Firebase…');
     isSyncing = true;
     lastAutoCheckTime = Date.now();
 
@@ -712,22 +693,30 @@ window.fetchData = async function(options = {}) {
     safeLocalSet(keys.lastLedger, ledger);
 
     // 每個帳本的快取獨立；首次進入股票帳本時絕不沿用日常明細。
-    const localManageSync = Number(localStorage.getItem(keys.manageSync) || 0);
-    const localExpSync = Number(localStorage.getItem(keys.expSync) || 0);
-    const hasLocalCache = localManageSync > 0 && localExpSync > 0;
-    rawManageList = safeLocalGetJson(keys.manageData, []);
-    rawExpensesList = (localExpSync > 0 ? safeLocalGetJson(keys.expData, []) : []).filter(e=>e.ledgerName===ledger);
+    const cachedManage = safeLocalGetJson(keys.manageData, null);
+    const cachedExpenses = safeLocalGetJson(keys.expData, null);
+    const localManageSync = Array.isArray(cachedManage) ? Number(localStorage.getItem(keys.manageSync) || 0) || 0 : 0;
+    const localExpSync = Array.isArray(cachedExpenses) ? Number(localStorage.getItem(keys.expSync) || 0) || 0 : 0;
+    const hasLocalCache = Array.isArray(cachedManage) && Array.isArray(cachedExpenses);
+    const upgradeKey = 'bk_sync_verified_migration_20261211_' + ledger;
+    const force = options.force === true || localStorage.getItem(upgradeKey) !== '1';
+    rawManageList = Array.isArray(cachedManage) ? cachedManage : [];
+    rawExpensesList = Array.isArray(cachedExpenses) ? cachedExpenses.filter(e=>e && e.ledgerName===ledger) : [];
     if (globalSel) globalSel.disabled = true;
     const main = document.querySelector('.app-main');
-    if (main) main.inert = true;
     const expBtn = document.getElementById('exportBtn'), impBtn = document.getElementById('importBtn');
     if(expBtn) expBtn.disabled=true; if(impBtn) impBtn.disabled=true;
-    if (!silent) {
-        processAndRenderAll();
-        if (!hasLocalCache) document.getElementById('expenseList').innerHTML = '<div class="empty-state">資料與資料庫同步中...</div>';
-    }
-
     try {
+        if (!silent) {
+            try { processAndRenderAll(); } catch (cacheError) { console.warn('本機快取顯示失敗，繼續讀取雲端：', cacheError); }
+            // 快取尚無該帳本時，避免初次渲染改變此次同步的目標。
+            if (globalSel && globalSel.value !== ledger) {
+                if (!Array.from(globalSel.options).some(o=>o.value===ledger)) globalSel.add(new Option(ledger,ledger));
+                globalSel.value=ledger;
+            }
+            if (!hasLocalCache) document.getElementById('expenseList').innerHTML = '<div class="empty-state">資料與資料庫同步中...</div>';
+        }
+        if (main) main.inert = true;
         // 2. 只花「1 次讀取」檢查雲端是否有更新
         const metaSnap = await getDoc(doc(db, "manageData", SYNC_META_DOC_ID));
         const meta = metaSnap.exists() ? metaSnap.data() : {};
@@ -738,9 +727,9 @@ window.fetchData = async function(options = {}) {
         let dataChanged = false;
 
         // 3. 判斷 manageData 是否需要更新
-        const needManageFetch = (localManageSync === 0) || (remoteManageTs > localManageSync);
+        const needManageFetch = force || (localManageSync === 0) || (remoteManageTs > localManageSync);
         // 4. 判斷 expenses 是否需要全抓或只需「增量抓」
-        const needFullExpFetch = (localExpSync === 0);
+        const needFullExpFetch = force || (localExpSync === 0);
         const needDeltaExpFetch = (!needFullExpFetch) && (remoteExpTs > localExpSync);
 
         const tasks = [];
@@ -818,7 +807,7 @@ window.fetchData = async function(options = {}) {
             safeLocalSet(targetKeys.lastLedger, targetLedger);
 
             const targetExpSync = Number(localStorage.getItem(targetKeys.expSync) || 0);
-            if (targetExpSync > 0 && targetExpSync >= remoteExpTs) {
+            if (!force && targetExpSync > 0 && targetExpSync >= remoteExpTs && Array.isArray(safeLocalGetJson(targetKeys.expData, null))) {
                 rawExpensesList = safeLocalGetJson(targetKeys.expData, []);
             } else {
                 const qTarget = query(collection(db, "expenses"), where("ledgerName", "==", targetLedger));
@@ -834,12 +823,16 @@ window.fetchData = async function(options = {}) {
         const migrated = await migrateLegacyNonExpenseData(ledger);
         if (migrated) dataChanged = true;
 
-        if (dataChanged || !hasLocalCache) {
+        if (dataChanged || !hasLocalCache || !silent) {
             processAndRenderAll();
         }
+        safeLocalSet(upgradeKey, '1');
+        const count = rawExpensesList.filter(e=>e && !e.isDeleted).length;
+        setSyncStatus('雲端已同步 · ' + ledger + ' · ' + count + ' 筆明細 · ' + new Date().toLocaleTimeString('zh-TW',{hour:'2-digit',minute:'2-digit'}));
 
     } catch(err) {
         console.error("Fetch Data Error:", err);
+        setSyncStatus('同步失敗'+(hasLocalCache?'（保留本機資料）':'')+'：'+(err.code ? err.code+' / ' : '')+err.message, true);
         // 若已有本機快取，繼續保留畫面不清空，避免暫時斷網或超額時無法看帳
         if (!hasLocalCache && !silent) {
             const list = document.getElementById('expenseList');
@@ -854,6 +847,7 @@ window.fetchData = async function(options = {}) {
         }
     } finally {
         isSyncing = false;
+        if (syncBtn) syncBtn.disabled = false;
         if (globalSel) globalSel.disabled = false;
         if (main) main.inert = false;
         if(expBtn) expBtn.disabled=false; if(impBtn) impBtn.disabled=false;
@@ -924,7 +918,8 @@ function isCheckoutRecord(e) {
 }
 
 function isTransferRecord(e) {
-    if(e.ledgerName==='日常帳本'&&e.financeId&&['buy','sell'].includes(e.financeAction))return true;
+    if(e.financeId&&ALLOCATION_ACTIONS.includes(e.financeAction))return true;
+    if(e.ledgerName==='日常帳本'&&e.financeId&&['buy','sell','legacyStockOut','legacyStockIn'].includes(e.financeAction))return true;
     return String(e.mainCategory || '') === '轉帳' || String(e.subCategory || '') === '轉帳';
 }
 
@@ -1128,6 +1123,7 @@ function initUI() {
         document.getElementById('payMethod').value = '現金'; 
         document.getElementById('isRepaidCheckbox').checked = false;
         window.updateFormDropdowns();
+        refreshDailyCardSelect('');
         document.getElementById('addModal').style.display = 'flex';
     };
     
@@ -1477,7 +1473,7 @@ window.toggleGroupView = function() {
 };
 
 window.toggleUserTotal = function(username, isChecked) {
-    let activeUsers = JSON.parse(localStorage.getItem('activeUsersForTotal')) || [];
+    let activeUsers = (Array.isArray(safeLocalGetJson('activeUsersForTotal', [])) ? safeLocalGetJson('activeUsersForTotal', []) : []);
     if (isChecked && !activeUsers.includes(username)) {
         activeUsers.push(username);
     } else if (!isChecked) {
@@ -1528,13 +1524,14 @@ window.renderManageLists = function() {
         let userHtml = appData['使用者'].map(item => {
             const c = item.color || '#1976d2';
             const balances = window.getUserBalance(item.name); 
-            const userTotal = balances.cash + balances.bank + balances.credit;
+            const userTotal = balances.cash + balances.bank;
+            const cardInfo=creditInfo(item.name);
             const isChecked = activeUsers.includes(item.name);
             
             if (isChecked) {
                 totalAllCash += balances.cash; 
                 totalAllBank += balances.bank;
-                totalAllCredit += balances.credit;
+                totalAllCredit += cardInfo.knownAvailable;
             }
             
             return `
@@ -1545,10 +1542,10 @@ window.renderManageLists = function() {
                     <div class="item-content">
                         <div style="font-size:16px;">${item.name}</div>
                         <div style="font-size:13px; color:#888; margin-top:3px; display:flex; flex-wrap:wrap; gap:6px 10px;">
-                            <span>現金: <span style="color:${balances.cash>=0?'#4CAF50':'#ef5350'}; font-weight:bold;">${formatSignedCurrency(balances.cash)}</span></span>
-                            <span>銀行: <span style="color:${balances.bank>=0?'#4CAF50':'#ef5350'}; font-weight:bold;">${formatSignedCurrency(balances.bank)}</span></span>
-                            <span>信用卡: <span style="color:${balances.credit>=0?'#1976d2':'#ef5350'}; font-weight:bold;">${formatSignedCurrency(balances.credit)}</span></span>
-                            <span>總金額: <span style="color:${userTotal>=0?'#2e7d32':'#ef5350'}; font-weight:bold;">${formatSignedCurrency(userTotal)}</span></span>
+                            <span>現金可用: <span style="color:${balances.cash>=0?'#4CAF50':'#ef5350'}; font-weight:bold;">${formatSignedCurrency(balances.cash)}</span></span>
+                            <span>銀行可用: <span style="color:${balances.bank>=0?'#4CAF50':'#ef5350'}; font-weight:bold;">${formatSignedCurrency(balances.bank)}</span></span>
+                            <span>信用卡可用: <strong style="color:#1976d2">${cardInfo.label}</strong></span>
+                            <span>可用資金: <span style="color:${userTotal>=0?'#2e7d32':'#ef5350'}; font-weight:bold;">${formatSignedCurrency(userTotal)}</span></span>
                         </div>
                     </div>
                     <div class="item-actions">
@@ -1557,36 +1554,37 @@ window.renderManageLists = function() {
                         <button class="icon-btn-red" onclick="deleteItem('使用者', '${item.id}')">✕</button>
                     </div>
                 </div>
+                ${creditCardsHtml(item.name)}
             </li>`;
         }).join('');
         
-        const totalAllAmount = totalAllCash + totalAllBank + totalAllCredit;
+        const totalAllAmount = totalAllCash + totalAllBank;
 
         let totalHtml = `
         <div style="background:#e3f2fd; border:1px solid #bbdefb; padding:12px; border-radius:8px; margin-bottom:15px;">
             <div style="text-align:center; padding-bottom:10px; margin-bottom:10px; border-bottom:1px solid #bbdefb;">
-                <div style="font-weight:bold; color:#1565c0; font-size:13px;">總金額</div>
+                <div style="font-weight:bold; color:#1565c0; font-size:13px;">總可用資金</div>
                 <div style="font-size:20px; font-weight:bold; color:${totalAllAmount>=0?'#1565c0':'#ef5350'};">${formatSignedCurrency(totalAllAmount)}</div>
             </div>
             <div style="display:flex; justify-content:space-around; align-items:center;">
                 <div style="text-align:center;">
-                    <div style="font-weight:bold; color:#1565c0; font-size:13px;">總現金</div>
+                    <div style="font-weight:bold; color:#1565c0; font-size:13px;">總可用現金</div>
                     <div style="font-size:18px; font-weight:bold; color:#1976d2;">${formatSignedCurrency(totalAllCash)}</div>
                 </div>
                 <div style="width:1px; background:#bbdefb; height:30px;"></div>
                 <div style="text-align:center;">
-                    <div style="font-weight:bold; color:#1565c0; font-size:13px;">總銀行</div>
+                    <div style="font-weight:bold; color:#1565c0; font-size:13px;">總可用銀行</div>
                     <div style="font-size:18px; font-weight:bold; color:#1976d2;">${formatSignedCurrency(totalAllBank)}</div>
                 </div>
                 <div style="width:1px; background:#bbdefb; height:30px;"></div>
                 <div style="text-align:center;">
-                    <div style="font-weight:bold; color:#1565c0; font-size:13px;">總信用卡</div>
+                    <div style="font-weight:bold; color:#1565c0; font-size:13px;">已設定卡可用額度</div>
                     <div style="font-size:18px; font-weight:bold; color:#1976d2;">${formatSignedCurrency(totalAllCredit)}</div>
                 </div>
             </div>
         </div>`;
         
-        userContainer.innerHTML = totalHtml + userHtml;
+        userContainer.innerHTML = totalHtml + userHtml + '<button type="button" class="finance-small-btn" onclick="openFinanceForm(\'debtOpen\',null,{debtKind:\'信用卡\'})">新增信用卡／設定額度</button>';
     }
 
     const catContainer = document.getElementById('categoryList');
@@ -2571,8 +2569,8 @@ window.quickAdd = async function(type) {
 };
 
 window.editExpense = function(id) {
-    const linked=financeRecordForExpense(id);if(linked)return openFinanceForm(linked.action,linked);
-    if(String(id).startsWith('fin_'))return alert('連動資料尚未同步，請重新整理。');
+    const linked=financeRecordForExpense(id);if(linked&&linked.action!=='cardSpend')return openFinanceForm(linked.action,linked);if(linked&&isFinanceLedger())return alert('請在日常帳本的原始消費明細編輯刷卡紀錄。');
+    if(!linked&&String(id).startsWith('fin_'))return alert('連動資料尚未同步，請重新整理。');
     let exp = validExpenseData.find(e => e.id.toString() === id.toString()) || exceptionExpenseData.find(e => e.id.toString() === id.toString());
     if(!exp) return;
 
@@ -2612,6 +2610,7 @@ window.editExpense = function(id) {
 
     document.getElementById('submitBtn').innerText = '儲存修改';
     window.updateFormDropdowns();
+    refreshDailyCardSelect(linked?debtKey(linked):'');
     document.getElementById('addModal').style.display = 'flex';         
 };
 
@@ -2670,6 +2669,26 @@ document.getElementById('expenseForm').onsubmit = async function(e) {
     data.updatedAt = nowTs;
 
     try {
+        const linked=financeRecordForExpense(docId);
+        const cardMode=dailyCardMode();
+        if(currentLedger==='日常帳本'&&data.operation==='add'&&data.type==='支出'&&data.mainCategory==='固定支出'&&data.subCategory==='房租'&&['現金','銀行'].includes(data.payMethod)){
+          const r={id:'fin_'+docId,type:FINANCE_TYPE,ledgerName:'日常帳本',action:'rentPay',owner:data.user,payer:data.user,method:data.payMethod,date:data.date,amount:data.amount,memo:data.content||'',dailyTarget:data.targetUser,dailyProject:data.project||'',dailyRepaid:data.isRepaid,createdAt:Date.now(),updatedAt:0,isDeleted:false};validateFund(r);await commitFinanceRecord(r);alert('房租已儲存，優先扣除同帳戶預留房租。');fEl('addModal').style.display='none';return;
+        }
+        if(currentLedger==='日常帳本'&&data.mainCategory===NON_EXPENSE_MAIN&&['存入存款','取出存款','預留房租','解除房租預留'].includes(data.subCategory))throw Error('請使用資金專用按鈕登記，才會同步金額。');
+        if(currentLedger==='日常帳本'&&(cardMode||linked?.action==='cardSpend')){
+            if(!cardMode)throw Error('已連動刷卡明細須保留信用卡付款；如需改付款方式，請刪除後重新新增。');
+            if(data.operation==='edit'&&!linked)throw Error('舊紀錄已包含在期初欠款中，不直接重複計入；如需修正請在貸款帳本校正欠款。');
+            const key=fVal('dailyCardSelect');if(!key)throw Error('請選擇信用卡銀行，未登記請先新增信用卡。');
+            const [owner,kind,name]=JSON.parse(key);
+            const card=financeTotals(financeRecords()).debts.get(key);if(!card?.openId||data.date<card.openDate)throw Error('交易日期不可早於信用卡期初日期。');
+            if(!Number.isFinite(data.amount)||data.amount<=0||data.type!=='支出')throw Error('請輸入有效支出金額。');
+            if(cardMode==='repay'&&!['現金','銀行'].includes(data.payMethod))throw Error('繳信用卡請選擇銀行或現金付款。');
+            if(cardMode==='cardSpend'&&owner!==data.user)throw Error('請選擇付款人名下信用卡。');
+            const rec={id:docId,type:FINANCE_TYPE,ledgerName:LOAN_LEDGER,action:cardMode,owner,payer:data.user,method:data.payMethod,date:data.date,amount:data.amount,memo:data.content||'',debtKind:kind,debtName:name,createdAt:linked?.createdAt??Date.now(),isDeleted:false,updatedAt:linked?.updatedAt||0};
+            if(cardMode==='cardSpend')Object.assign(rec,{dailyMain:data.mainCategory,dailySub:data.subCategory,dailyTarget:data.targetUser,dailyProject:data.project||'',dailyRepaid:data.isRepaid});
+            financeEdit=linked||null;try{await commitFinanceRecord(rec);}finally{financeEdit=null;}
+            alert('已儲存，信用卡欠款與可用額度同步更新。');fEl('addModal').style.display='none';return;
+        }
         await Promise.all([
             setDoc(doc(db, "expenses", docId), data),
             updateSyncMeta('expense', nowTs)
@@ -2733,6 +2752,10 @@ window.openManageModal = function(operation, type, id = null, currentName = '', 
 
 window.deleteItem = async function(type, id) {
     if(isProtectedLedger(type,id)||isBuiltinStockCategory(id))return alert('內建項目不可刪除。');
+    if(type==='使用者'&&financeRecords().some(r=>FUND_ACTIONS.includes(r.action)&&r.owner===appData['使用者'].find(u=>String(u.id)===String(id))?.name))return alert('此使用者有資金連動紀錄，不可直接刪除。');
+    if(type==='使用者'&&rawManageList.some(x=>String(x.id)===String(id)&&x.name==='股票')){
+        try{const snap=await getDocs(collection(db,'expenses'));const refs=snap.docs.map(d=>d.data()).filter(e=>e.isDeleted!==true&&(e.user==='股票'||String(e.targetUser||'').split(',').map(x=>x.trim()).includes('股票')));if(refs.length)return alert(`仍有 ${refs.length} 筆明細引用股票使用者，請先完成歷史移轉。`);}catch(err){return alert('無法檢查是否仍有股票明細：'+err.message);}
+    }
     if(!confirm(`確定要刪除這個${type}嗎？\n(相關明細將會被移動到「異常」分頁！)`)) return;
     const nowTs = getSyncTimestamp();
     try {
@@ -2803,6 +2826,14 @@ window.getUserBalance = function(userName) {
         let method = e.payMethod || '現金';
         if(method === '存款') method = '銀行';
         if(e.ledgerName==='日常帳本'&&e.financeId){
+            if(ALLOCATION_ACTIONS.includes(e.financeAction))return;
+            if(e.legacyFinanceAction){
+                if(e.user===userName){const delta=e.type==='收入'?amt:-amt;
+                    if(method==='現金')cash+=delta;else if(method==='銀行')bank+=delta;else if(method==='信用卡')credit+=delta;
+                    if(e.type==='支出'&&e.legacySub==='繳信用卡'&&method!=='信用卡')credit+=amt;
+                }
+                return;
+            }
             const delta=e.type==='收入'?amt:-amt;
             if(e.user===userName){if(method==='現金')cash+=delta;else if(method==='銀行')bank+=delta;}
             if(e.financeAction==='repay'&&e.debtKind==='信用卡'&&e.targetUser===userName)credit+=amt;
@@ -2869,10 +2900,12 @@ window.getUserBalance = function(userName) {
     });
     return { cash, bank, credit };
 };
+const getUnallocatedBalance=window.getUserBalance;
+window.getUserBalance=function(userName){const b=getUnallocatedBalance(userName);if(currentLedgerName()==='日常帳本'){const m=fundTotals(financeRecords());for(const method of ['現金','銀行']){const x=m.get(fundKey(userName,method));if(x)b[method==='現金'?'cash':'bank']-=x.savings+x.rent;}}return b;};
 
 window.openAdjustBalanceModal = function(userName) {
     currentAdjustUser = userName;
-    currentSysBalances = window.getUserBalance(userName);
+    currentSysBalances = getUnallocatedBalance(userName); // 校正輸入實際帳戶餘額（含預留及存款）
     
     document.getElementById('adjUserName').innerText = userName;
     document.getElementById('adjAccountType').value = '現金'; 
@@ -3106,7 +3139,6 @@ function refreshLedgerMode(){
   const note=document.getElementById('stockChartNote');note.hidden=!stock;note.textContent=isStockLedger()?'股票帳本：買賣現金流與期初持股金額，非即時市值。':'貸款帳本：新增欠款及還款紀錄，非日常收入。';
   document.getElementById('financePanel').hidden=!stock;
   document.getElementById('dailyFinanceLinks').hidden=currentLedgerName()!=='日常帳本';
-  document.getElementById('moneyFinanceLinks').hidden=currentLedgerName()!=='日常帳本';
   document.getElementById('financeFormLinks').hidden=currentLedgerName()!=='日常帳本';
   const tab=document.querySelector('[data-target="manage-content-budgets"]');
   if(stock && tab.classList.contains('active')) document.querySelector('[data-target="manage-content-ledgers"]').click();
@@ -3212,8 +3244,11 @@ for(const id of ['expenseForm','manageItemForm']){const el=document.getElementBy
 // ===== 股票與貸款：單一交易主檔 + 日常現金流原子連動 =====
 const FINANCE_TYPE='金融連動交易';
 const STOCK_ACTIONS=['buy','sell','stockOpen'];
-const CASH_ACTIONS=['buy','sell','repay'];
-const FIN_ACTION_LABEL={buy:'股票買進',sell:'股票賣出',stockOpen:'期初持股',debtOpen:'期初欠款',debtAdd:'新增欠款',repay:'還款'};
+const LEGACY_FIN_ACTIONS=['legacyStockOut','legacyStockIn','legacyLoanRepay','legacyCardRepay'];
+const FUND_ACTIONS=['saveDeposit','saveWithdraw','rentReserve','rentRelease','rentPay'];
+const ALLOCATION_ACTIONS=FUND_ACTIONS.filter(a=>a!=='rentPay');
+const CASH_ACTIONS=['buy','sell','repay','cardSpend',...LEGACY_FIN_ACTIONS,...FUND_ACTIONS];
+const FIN_ACTION_LABEL={saveDeposit:'存入存款',saveWithdraw:'取出存款',rentReserve:'預留房租',rentRelease:'解除房租預留',rentPay:'繳房租',buy:'股票買進',sell:'股票賣出',stockOpen:'期初持股',debtOpen:'期初欠款',debtAdd:'新增欠款',repay:'還款',cardSpend:'刷卡消費',legacyStockOut:'歷史股票支出',legacyStockIn:'歷史股票收入',legacyLoanRepay:'歷史貸款還款',legacyCardRepay:'歷史信用卡還款'};
 const fEl=id=>document.getElementById(id);
 const fVal=id=>fEl(id).value;
 const fNum=id=>Number(fVal(id)||0);
@@ -3227,7 +3262,10 @@ const debtKey=r=>JSON.stringify([r.owner,r.debtKind,r.debtName]);
 const financeSort=(a,b)=>a.date.localeCompare(b.date)||Number(a.createdAt||0)-Number(b.createdAt||0)||a.id.localeCompare(b.id);
 function financeTotals(records,strict=false){
   const stocks=new Map(),debts=new Map();
+  if(strict)fundTotals(records,true);
   for(const r of [...records].sort(financeSort)){
+    if(FUND_ACTIONS.includes(r.action))continue;
+    if(LEGACY_FIN_ACTIONS.includes(r.action))continue; // 舊金流不推算持股或剩餘欠款
     if(STOCK_ACTIONS.includes(r.action)){
       const k=stockKey(r);let x=stocks.get(k)||{owner:r.owner,code:r.stockCode,name:r.stockName,quantity:0,cost:0,realized:0,bought:0,sold:0};
       if(r.stockName)x.name=r.stockName;
@@ -3238,6 +3276,8 @@ function financeTotals(records,strict=false){
       stocks.set(k,x);
     }else{
       const k=debtKey(r);let x=debts.get(k)||{owner:r.owner,kind:r.debtKind,name:r.debtName,original:0,paid:0,balance:0};
+      if(r.action==='debtOpen'&&r.debtKind==='信用卡'){if(strict&&x.openId&&x.openId!==r.id)throw Error('信用卡已登記期初欠款：'+r.debtName);x.openId=r.id;x.openDate=r.date;if(r.creditLimit!=null)x.limit=r.creditLimit;}
+      if(strict&&r.debtKind==='信用卡'&&['cardSpend','repay'].includes(r.action)&&!x.openId)throw Error('刷卡日期早於信用卡期初登記：'+r.debtName);
       if(r.action==='repay'){x.paid=fRound(x.paid+r.amount);x.balance=fRound(x.balance-r.amount);if(strict&&x.balance<0)throw Error(`${r.owner} ${r.debtName} 在 ${r.date} 還款金額超過剩餘欠款，請檢查期初欠款及還款金額。`);}
       else{x.original=fRound(x.original+r.amount);x.balance=fRound(x.balance+r.amount);}
       debts.set(k,x);
@@ -3245,25 +3285,50 @@ function financeTotals(records,strict=false){
   }return {stocks,debts};
 }
 function financeDescription(r){
+  if(FUND_ACTIONS.includes(r.action))return `${FIN_ACTION_LABEL[r.action]}${r.memo?'｜'+r.memo:''}`;
   if(STOCK_ACTIONS.includes(r.action))return `${r.stockCode} ${r.stockName||''}｜${r.quantity.toLocaleString()} 股 × ${r.unitPrice} 元${r.fee?`｜手續費 ${fMoney(r.fee)}`:''}${r.tax?`｜交易稅 ${fMoney(r.tax)}`:''}${r.memo?'｜'+r.memo:''}`;
   return `${r.debtName}（${r.debtKind}）${r.action==='repay'?`｜還款 ${fMoney(r.amount)}`:''}${r.memo?'｜'+r.memo:''}`;
 }
 function financeBaseExpense(r){return {id:r.id,date:r.date,amount:r.amount,payMethod:r.method||'銀行',user:r.payer||r.owner,targetUser:r.owner,project:'',content:fText(financeDescription(r)),isRepaid:true,isDeleted:false,updatedAt:r.updatedAt,financeId:r.id,financeAction:r.action,stockCode:r.stockCode||'',stockName:r.stockName||'',quantity:r.quantity||0,unitPrice:r.unitPrice||0,fee:r.fee||0,tax:r.tax||0,debtName:r.debtName||'',debtKind:r.debtKind||''};}
 function financeViewExpense(r){
+  if(FUND_ACTIONS.includes(r.action))return {...financeBaseExpense(r),ledgerName:r.ledgerName,mainCategory:r.action==='rentPay'?'固定支出':r.ledgerName===STOCK_LEDGER?'存款':NON_EXPENSE_MAIN,subCategory:r.action==='rentPay'?'房租':FIN_ACTION_LABEL[r.action],type:['saveWithdraw','rentRelease'].includes(r.action)?'收入':'支出'};
+  if(LEGACY_FIN_ACTIONS.includes(r.action))return {...legacyDailyExpense(r),ledgerName:r.ledgerName,user:r.owner,targetUser:r.owner,mainCategory:r.ledgerName===STOCK_LEDGER?'股票交易':r.action==='legacyCardRepay'?'信用卡債務':'貸款債務',subCategory:FIN_ACTION_LABEL[r.action]};
   let mainCategory,subCategory,type;
   if(STOCK_ACTIONS.includes(r.action)){mainCategory='股票交易';subCategory=FIN_ACTION_LABEL[r.action];type=r.action==='sell'?'收入':'支出';}
-  else{mainCategory=r.debtKind==='信用卡'?'信用卡債務':'貸款債務';subCategory=r.action==='repay'?(r.debtKind==='信用卡'?'信用卡還款':'貸款還款'):r.action==='debtOpen'?(r.debtKind==='信用卡'?'期初信用卡':'期初貸款'):(r.debtKind==='信用卡'?'新增信用卡欠款':'新增貸款');type=r.action==='repay'?'支出':'收入';}
+  else{mainCategory=r.debtKind==='信用卡'?'信用卡債務':'貸款債務';subCategory=r.action==='cardSpend'?'刷卡消費':r.action==='repay'?(r.debtKind==='信用卡'?'信用卡還款':'貸款還款'):r.action==='debtOpen'?(r.debtKind==='信用卡'?'期初信用卡':'期初貸款'):(r.debtKind==='信用卡'?'新增信用卡欠款':'新增貸款');type=r.action==='repay'?'支出':'收入';}
   return {...financeBaseExpense(r),user:r.owner,targetUser:r.owner,ledgerName:r.ledgerName,mainCategory,subCategory,type};
 }
 function financeDailyExpense(r){
+  if(FUND_ACTIONS.includes(r.action))return {...financeBaseExpense(r),ledgerName:'日常帳本',mainCategory:r.action==='rentPay'?'固定支出':NON_EXPENSE_MAIN,subCategory:r.action==='rentPay'?'房租':FIN_ACTION_LABEL[r.action],type:['saveWithdraw','rentRelease'].includes(r.action)?'收入':'支出',targetUser:r.action==='rentPay'?r.dailyTarget||r.owner:r.owner,project:r.dailyProject||'',isRepaid:!!r.dailyRepaid,content:r.memo||''};
+  if(LEGACY_FIN_ACTIONS.includes(r.action))return legacyDailyExpense(r);
   if(!CASH_ACTIONS.includes(r.action))return null;
+  if(r.action==='cardSpend')return {...financeBaseExpense(r),ledgerName:'日常帳本',type:'支出',payMethod:'信用卡',user:r.payer,targetUser:r.dailyTarget,mainCategory:r.dailyMain,subCategory:r.dailySub,project:r.dailyProject||'',content:r.memo||'',isRepaid:!!r.dailyRepaid};
   let mainCategory=NON_EXPENSE_MAIN,subCategory=FIN_ACTION_LABEL[r.action];
   if(r.action==='repay'){if(r.debtKind==='信用卡')subCategory='繳信用卡';else{mainCategory='固定支出';subCategory='貸款';}}
   return {...financeBaseExpense(r),ledgerName:'日常帳本',type:r.action==='sell'?'收入':'支出',mainCategory,subCategory};
 }
+
+function legacyFinanceRecord(item,ts){
+    const action=item.legacyFinanceAction;
+    if(!LEGACY_FIN_ACTIONS.includes(action))throw Error('未知歷史交易類型');
+    const originalTarget=item.legacyTarget||item.targetUser||item.user, main=item.legacyMain||item.mainCategory,sub=item.legacySub||item.subCategory;
+    const isStock=action==='legacyStockOut'||action==='legacyStockIn';
+    const amount=Number(item.amount),method=item.payMethod==='存款'?'銀行':item.payMethod;
+    if(!item.id||!/^\d{4}-\d{2}-\d{2}$/.test(item.date)||!item.user||!Number.isFinite(amount)||amount<=0||!['銀行','現金','信用卡'].includes(method)||!['支出','收入'].includes(item.type))throw Error('歷史資料不完整：'+item.id);
+    if((action==='legacyStockIn')!==(item.type==='收入'))throw Error('歷史收支類型不符：'+item.id);
+    if(isStock&&!(originalTarget==='股票'||sub==='股票'))throw Error('非股票歷史資料：'+item.id);
+    if(action==='legacyLoanRepay'&&sub!=='貸款'||action==='legacyCardRepay'&&sub!=='繳信用卡')throw Error('非還款歷史資料：'+item.id);
+    const owner=originalTarget==='股票'?item.user:originalTarget;
+    return {id:String(item.id),type:FINANCE_TYPE,ledgerName:isStock?STOCK_LEDGER:LOAN_LEDGER,action,owner,payer:item.user,method,date:item.date,amount,memo:item.content||'',project:item.project||'',isRepaid:item.isRepaid===true||item.isRepaid==='true',originalType:item.type,legacyTarget:originalTarget,legacyMain:main,legacySub:sub,createdAt:Number(item.id)||0,updatedAt:ts,isDeleted:false};
+}
+function legacyDailyExpense(r){
+    const stock=r.action==='legacyStockOut'||r.action==='legacyStockIn';
+    return {id:r.id,date:r.date,type:r.originalType,amount:r.amount,payMethod:r.method,user:r.payer,targetUser:r.owner,mainCategory:stock?NON_EXPENSE_MAIN:r.action==='legacyCardRepay'?NON_EXPENSE_MAIN:'固定支出',subCategory:stock?FIN_ACTION_LABEL[r.action]:r.action==='legacyCardRepay'?'繳信用卡':'貸款',project:r.project||'',content:r.memo||'',ledgerName:'日常帳本',isRepaid:r.isRepaid,isDeleted:false,updatedAt:r.updatedAt,financeId:r.id,financeAction:r.action,legacyFinanceAction:r.action,legacyTarget:r.legacyTarget,legacyMain:r.legacyMain,legacySub:r.legacySub};
+}
+
 let financeEdit=null;
 function fillFinanceOptions(id,options,selected){const e=fEl(id);e.replaceChildren();for(const [v,label] of options){const o=document.createElement('option');o.value=v;o.textContent=label;e.append(o);}if(options.some(([v])=>v===selected))e.value=selected;}
-function financeOwners(){return appData['使用者'].map(u=>u.name).filter(Boolean);}
+function financeOwners(){return appData['使用者'].map(u=>u.name).filter(u=>u&&u!=='股票');}
 function fillFinanceDebts(selected){
   const owner=fVal('financeOwner'),kind=fVal('financeDebtKind');
   const {debts}=financeTotals(financeRecords());
@@ -3273,6 +3338,7 @@ function fillFinanceDebts(selected){
 function updateFinanceForm(){
   const a=fVal('financeAction'),stock=STOCK_ACTIONS.includes(a),cash=CASH_ACTIONS.includes(a),repay=a==='repay';
   fEl('financeStockFields').hidden=!stock;fEl('financeDebtFields').hidden=stock;fEl('financeCashFields').hidden=!cash;fEl('financeTaxWrap').hidden=a!=='sell';fEl('financeDebtNameWrap').hidden=repay;fEl('financeDebtSelectWrap').hidden=!repay;
+  const card=a==='debtOpen'&&fVal('financeDebtKind')==='信用卡';fEl('financeCreditLimitWrap').hidden=!card;fEl('financeAmount').min=card?'0':'0.01';fEl('financeAmountLabel').firstChild.textContent=card?'目前已使用／剩餘欠款':repay?'還款金額':'金額（本金及利息合計）';
   if(repay)fillFinanceDebts();financePreview();
 }
 function financePreview(){
@@ -3283,10 +3349,12 @@ function financePreview(){
   fEl('financePreview').textContent=msg;
 }
 function openFinanceForm(action='buy',record=null,prefill=null){
+  if(FUND_ACTIONS.includes(action))return openFundForm(action,record,prefill);
+  if(record&&LEGACY_FIN_ACTIONS.includes(record.action))return alert('這是由舊帳目移轉的歷史金流，原始金額及備註已保留。缺少成交股數或期初欠款，請另行登記目前持股／欠款，不要重複登記歷史付款。');
   if(isSyncing)return alert('正在同步帳本，請稍後再試。');
   const owners=financeOwners();if(!owners.length)return alert('請先在管理頁新增使用者。');
   financeEdit=record;fEl('financeForm').reset();
-  const fromDaily=currentLedgerName()==='日常帳本';const actions=record?[record.action]:isStockLedger()?STOCK_ACTIONS:currentLedgerName()===LOAN_LEDGER?['debtOpen','debtAdd','repay']:fromDaily?['buy','sell','repay']:[];
+  const fromDaily=currentLedgerName()==='日常帳本';const actions=record?[record.action]:isStockLedger()?STOCK_ACTIONS:currentLedgerName()===LOAN_LEDGER?['debtOpen','debtAdd','repay']:fromDaily?['buy','sell','repay','debtOpen']:[];
   if(!actions.includes(action))return alert('請切換至對應帳本新增交易。');
   fillFinanceOptions('financeAction',actions.map(a=>[a,FIN_ACTION_LABEL[a]]),action);fEl('financeAction').disabled=!!record;
   fEl('financeTitle').textContent=record?'編輯連動交易':'新增連動交易';
@@ -3294,7 +3362,7 @@ function openFinanceForm(action='buy',record=null,prefill=null){
   fEl('financeDate').max=formatDate(new Date());fEl('financeDate').value=record?.date||prefill?.date||selectedDateStr||formatDate(new Date());if(fVal('financeDate')>fEl('financeDate').max)fEl('financeDate').value=fEl('financeDate').max;
   fEl('financeMethod').value=record?.method||prefill?.method||'銀行';
   fEl('financeCode').value=record?.stockCode||prefill?.stockCode||'';fEl('financeName').value=record?.stockName||prefill?.stockName||'';fEl('financeQty').value=record?.quantity||'';fEl('financePrice').value=record?.unitPrice??'';fEl('financeFee').value=record?.fee||0;fEl('financeTax').value=record?.tax||0;
-  fEl('financeDebtKind').value=record?.debtKind||prefill?.debtKind||'貸款';fEl('financeDebtName').value=record?.debtName||prefill?.debtName||'';fEl('financeAmount').value=record?.amount||'';fEl('financeMemo').value=record?.memo||'';
+  fEl('financeDebtKind').value=record?.debtKind||prefill?.debtKind||'貸款';fEl('financeDebtName').value=record?.debtName||prefill?.debtName||'';fEl('financeAmount').value=record?.amount??prefill?.amount??'';fEl('financeCreditLimit').value=record?.creditLimit??'';fEl('financeMemo').value=record?.memo||'';
   updateFinanceForm();if(action==='repay'&&(record||prefill?.debtName))fillFinanceDebts(debtKey(record||prefill));financePreview();fEl('financeModal').style.display='flex';
 }
 window.openFinanceForm=openFinanceForm;
@@ -3302,10 +3370,10 @@ window.openFinanceFromDaily=function(action){if(fVal('expenseOperation')==='edit
 function financeFormRecord(){
   const action=fVal('financeAction'),owner=fVal('financeOwner'),date=fVal('financeDate'),cash=CASH_ACTIONS.includes(action),stock=STOCK_ACTIONS.includes(action),id=financeEdit?.id||'fin_'+(globalThis.crypto?.randomUUID?.()||Date.now()+'_'+Math.random().toString(36).slice(2));
   if(!owner||!financeOwners().includes(owner)||!date||date>formatDate(new Date()))throw Error('請選擇持有人與有效日期。');
-  const r={id,type:FINANCE_TYPE,ledgerName:stock?STOCK_LEDGER:LOAN_LEDGER,action,owner,date,payer:cash?fVal('financePayer'):owner,method:cash?fVal('financeMethod'):'銀行',memo:fVal('financeMemo').trim(),createdAt:financeEdit?.createdAt||Date.now(),isDeleted:false};
+  const r={id,type:FINANCE_TYPE,ledgerName:stock?STOCK_LEDGER:LOAN_LEDGER,action,owner,date,payer:cash?fVal('financePayer'):owner,method:cash?fVal('financeMethod'):'銀行',memo:fVal('financeMemo').trim(),createdAt:financeEdit?.createdAt??Date.now(),isDeleted:false};
   if(cash&&(!r.payer||r.payer==='共用'))throw Error('請選擇實際付款／收款人。');
   if(stock){r.stockCode=fVal('financeCode').trim().toUpperCase();r.stockName=fVal('financeName').trim();r.quantity=fNum('financeQty');r.unitPrice=fNum('financePrice');r.fee=fNum('financeFee');r.tax=action==='sell'?fNum('financeTax'):0;if(!r.stockCode||!Number.isInteger(r.quantity)||r.quantity<=0||!Number.isFinite(r.unitPrice)||r.unitPrice<=0||r.fee<0||r.tax<0||![r.fee,r.tax].every(Number.isFinite))throw Error('請填入股票代號、正確股數、成交價格及費用。');r.amount=fRound(r.quantity*r.unitPrice+(action==='sell'?-r.fee-r.tax:r.fee));if(!Number.isFinite(r.amount)||r.amount<=0)throw Error('交易淨額必須大於 0。');}
-  else{r.debtKind=fVal('financeDebtKind');r.debtName=fVal('financeDebtName').trim();r.amount=fRound(fNum('financeAmount'));if(action==='repay'){const key=fVal('financeDebtSelect');if(!key)throw Error('請先在貸款帳本登記欠款，再選擇還款對象。');const [u,k,n]=JSON.parse(key);if(u!==owner||k!==r.debtKind)throw Error('欠款人或種類不一致。');r.debtName=n;}if(!r.debtName||!Number.isFinite(r.amount)||r.amount<=0)throw Error('請輸入欠款名稱與正確金額。');}
+  else{r.debtKind=fVal('financeDebtKind');r.debtName=fVal('financeDebtName').trim();r.amount=fRound(fNum('financeAmount'));if(action==='repay'){const key=fVal('financeDebtSelect');if(!key)throw Error('請先在貸款帳本登記欠款，再選擇還款對象。');const [u,k,n]=JSON.parse(key);if(u!==owner||k!==r.debtKind)throw Error('欠款人或種類不一致。');r.debtName=n;}if(!r.debtName||!Number.isFinite(r.amount)||(r.amount<0||r.amount===0&&!(action==='debtOpen'&&r.debtKind==='信用卡')))throw Error('請輸入欠款名稱與正確金額。');if(action==='debtOpen'&&r.debtKind==='信用卡'&&fVal('financeCreditLimit')!==''){r.creditLimit=fNum('financeCreditLimit');if(!Number.isSafeInteger(r.creditLimit)||r.creditLimit<0)throw Error('請輸入非負整數信用額度。');}}
   return r;
 }
 async function latestFinanceRecords(){const snap=await getDocs(collection(db,'manageData'));return snap.docs.map(d=>d.data()).filter(r=>r.type===FINANCE_TYPE&&r.isDeleted!==true);}
@@ -3323,17 +3391,40 @@ async function commitFinanceRecord(r,remove=false){
   saveCurrentCache(currentLedgerName());processAndRenderAll();
 }
 async function saveFinanceForm(e){e.preventDefault();const btn=fEl('financeSave');if(btn.disabled)return;btn.disabled=true;try{const r=financeFormRecord();if(financeEdit)r.updatedAt=financeEdit.updatedAt;await commitFinanceRecord(r);fEl('financeModal').style.display='none';financeEdit=null;alert('交易已儲存，相關帳本金額同步更新。');}catch(err){alert('無法儲存：'+err.message);}finally{btn.disabled=false;}}
-async function deleteFinanceRecord(r){if(!confirm('刪除這筆連動交易？日常帳本的對應款項也會一併移除，持股或欠款將重新計算。'))return;try{financeEdit=null;await commitFinanceRecord(r,true);alert('連動交易已刪除。');}catch(err){alert('刪除失敗：'+err.message);}}
+async function deleteFinanceRecord(r){if(!confirm('刪除這筆連動交易？日常帳本的對應款項也會一併移除，持股、欠款或專款餘額將重新計算。'))return;try{financeEdit=null;await commitFinanceRecord(r,true);alert('連動交易已刪除。');}catch(err){alert('刪除失敗：'+err.message);}}
 function renderFinancePanel(){
   const el=fEl('financePanel');if(!el||!isFinanceLedger())return;
   const {stocks,debts}=financeTotals(financeRecords()),sum=(arr,key)=>arr.reduce((a,b)=>a+b[key],0);let html='';
   if(isStockLedger()){
-    const rows=[...stocks.values()];html=`<div class="section-header"><span>📈 股票持有概況</span></div><div class="finance-actions"><button data-action="buy">買進</button><button data-action="sell">賣出</button><button data-action="stockOpen">登記期初持股</button></div><div class="finance-summary"><div>持股總成本<strong>${fMoney(sum(rows,'cost'))}</strong></div><div>已實現損益（加權平均成本）<strong>${fMoney(sum(rows,'realized'))}</strong></div><div>累計買進實付<strong>${fMoney(sum(rows,'bought'))}</strong></div><div>累計賣出實收<strong>${fMoney(sum(rows,'sold'))}</strong></div></div><div class="budget-note">股數以股為單位（非張）；不抓即時股價。舊持股請用期初持股，不會再次扣款。</div>`+rows.map((x,i)=>`<div class="finance-account"><div class="finance-account-top"><span>${fText(x.owner)} · ${fText(x.code)} ${fText(x.name)}</span><span>${x.quantity.toLocaleString()} 股</span></div><small>持有成本 ${fMoney(x.cost)}｜均價 ${x.quantity?fMoney(x.cost/x.quantity):'—'}｜已實現 ${fMoney(x.realized)}</small><button class="finance-small-btn" data-stock="${i}" data-action="buy">買進</button> <button class="finance-small-btn" data-stock="${i}" data-action="sell">賣出</button></div>`).join('');el.innerHTML=html;el.querySelectorAll('[data-stock]').forEach(b=>b.onclick=()=>{const x=rows[Number(b.dataset.stock)];openFinanceForm(b.dataset.action,null,{owner:x.owner,stockCode:x.code,stockName:x.name});});
+    const rows=[...stocks.values()];html=`<div class="section-header"><span>📈 股票持有概況</span></div><div class="finance-actions"><button data-action="buy">買進</button><button data-action="sell">賣出</button><button data-action="stockOpen">登記期初持股</button><button type="button" onclick="importFamilyOpening()">匯入家庭期初持股與欠款</button></div><div class="finance-summary"><div>持股總成本<strong>${fMoney(sum(rows,'cost'))}</strong></div><div>已實現損益（加權平均成本）<strong>${fMoney(sum(rows,'realized'))}</strong></div><div>累計買進實付<strong>${fMoney(sum(rows,'bought'))}</strong></div><div>累計賣出實收<strong>${fMoney(sum(rows,'sold'))}</strong></div></div><div class="budget-note">股數以股為單位（非張）；不抓即時股價。舊持股請用期初持股，不會再次扣款。</div>`+rows.map((x,i)=>`<div class="finance-account"><div class="finance-account-top"><span>${fText(x.owner)} · ${fText(x.code)} ${fText(x.name)}</span><span>${x.quantity.toLocaleString()} 股</span></div><small>持有成本 ${fMoney(x.cost)}｜均價 ${x.quantity?fMoney(x.cost/x.quantity):'—'}｜已實現 ${fMoney(x.realized)}</small><button class="finance-small-btn" data-stock="${i}" data-action="buy">買進</button> <button class="finance-small-btn" data-stock="${i}" data-action="sell">賣出</button></div>`).join('');el.innerHTML=html;el.querySelectorAll('[data-stock]').forEach(b=>b.onclick=()=>{const x=rows[Number(b.dataset.stock)];openFinanceForm(b.dataset.action,null,{owner:x.owner,stockCode:x.code,stockName:x.name});});
   }else{
-    const rows=[...debts.values()];html=`<div class="section-header"><span>💳 貸款與信用卡概況</span></div><div class="finance-actions"><button data-action="debtOpen">登記期初欠款</button><button data-action="debtAdd">新增欠款</button><button data-action="repay">還款</button></div><div class="finance-summary"><div>剩餘貸款<strong>${fMoney(sum(rows.filter(x=>x.kind==='貸款'),'balance'))}</strong></div><div>剩餘信用卡欠款<strong>${fMoney(sum(rows.filter(x=>x.kind==='信用卡'),'balance'))}</strong></div><div>累計已還款<strong>${fMoney(sum(rows,'paid'))}</strong></div><div>剩餘欠款合計<strong>${fMoney(sum(rows,'balance'))}</strong></div></div><div class="budget-note">先登記含本金及利息的剩餘應付總額，後續還款按整筆金額扣減。新增刷卡欠款請於此登記；不會自動把日常每筆刷卡消費轉成欠款。</div>`+rows.map((x,i)=>`<div class="finance-account"><div class="finance-account-top"><span>${fText(x.owner)} · ${fText(x.name)}（${fText(x.kind)}）</span><span>${fMoney(x.balance)}</span></div><small>累計應付 ${fMoney(x.original)}｜已還 ${fMoney(x.paid)}</small><div class="bar-track"><div class="bar-fill" style="background:#ef5350;width:${x.original?Math.max(0,Math.min(100,x.balance/x.original*100)):0}%"></div></div><button class="finance-small-btn" data-debt="${i}" data-action="repay">登記還款</button> <button class="finance-small-btn" data-debt="${i}" data-action="debtAdd">增加欠款</button></div>`).join('');el.innerHTML=html;el.querySelectorAll('[data-debt]').forEach(b=>b.onclick=()=>{const x=rows[Number(b.dataset.debt)];openFinanceForm(b.dataset.action,null,{owner:x.owner,debtKind:x.kind,debtName:x.name});});
+    const rows=[...debts.values()];html=`<div class="section-header"><span>💳 貸款與信用卡概況</span></div><div class="finance-actions"><button data-action="debtOpen">登記期初欠款／信用卡</button><button data-action="debtAdd">新增欠款</button><button data-action="repay">還款</button></div><div class="finance-summary"><div>剩餘貸款<strong>${fMoney(sum(rows.filter(x=>x.kind==='貸款'),'balance'))}</strong></div><div>剩餘信用卡欠款<strong>${fMoney(sum(rows.filter(x=>x.kind==='信用卡'),'balance'))}</strong></div><div>累計已還款<strong>${fMoney(sum(rows,'paid'))}</strong></div><div>剩餘欠款合計<strong>${fMoney(sum(rows,'balance'))}</strong></div></div><div class="budget-note">先登記含本金及利息的剩餘應付總額，後續還款按整筆金額扣減。日常刷卡選擇銀行後自動增加欠款；繳信用卡則減少欠款。期初日期以前的歷史明細不重算。</div>`+rows.map((x,i)=>`<div class="finance-account"><div class="finance-account-top"><span>${fText(x.owner)} · ${fText(x.name)}（${fText(x.kind)}）</span><span>${fMoney(x.balance)}</span></div><small>累計應付 ${fMoney(x.original)}｜已還 ${fMoney(x.paid)}${x.kind==='信用卡'?`｜額度 ${x.limit==null?'未設定':fMoney(x.limit)}｜可用 ${x.limit==null?'未設定':fMoney(x.limit-x.balance)}`:''}</small>${x.kind==='信用卡'&&x.openId?`<button class="finance-small-btn" onclick="editCreditOpening('${fText(x.openId)}')">編輯期初／額度</button>`:''}<div class="bar-track"><div class="bar-fill" style="background:#ef5350;width:${x.original?Math.max(0,Math.min(100,x.balance/x.original*100)):0}%"></div></div><button class="finance-small-btn" data-debt="${i}" data-action="repay">登記還款</button> <button class="finance-small-btn" data-debt="${i}" data-action="debtAdd">增加欠款</button></div>`).join('');el.innerHTML=html;el.querySelectorAll('[data-debt]').forEach(b=>b.onclick=()=>{const x=rows[Number(b.dataset.debt)];openFinanceForm(b.dataset.action,null,{owner:x.owner,debtKind:x.kind,debtName:x.name});});
   }
+  const hist=financeRecords().filter(r=>r.ledgerName===currentLedgerName()&&LEGACY_FIN_ACTIONS.includes(r.action));
+  if(hist.length){const ins=hist.filter(r=>r.action==='legacyStockIn').reduce((a,r)=>a+r.amount,0),outs=hist.filter(r=>r.action!=='legacyStockIn').reduce((a,r)=>a+r.amount,0);
+    el.insertAdjacentHTML('beforeend',`<div class="finance-account"><div class="finance-account-top"><span>歷史移轉紀錄</span><span>${hist.length} 筆</span></div><small>${isStockLedger()?'歷史支出':'歷史還款'} ${fMoney(outs)}${isStockLedger()?'｜歷史收入 '+fMoney(ins):''}</small><div class="budget-note">已連動日常帳本；未提供成交股數或原始欠款，因此不納入持股成本、已實現損益或剩餘欠款。請登記目前期初持股／欠款。</div></div>`);}
   el.querySelectorAll('[data-action]:not([data-stock]):not([data-debt])').forEach(b=>b.onclick=()=>openFinanceForm(b.dataset.action));
 }
 function initFinanceUI(){
   fEl('financeAction').onchange=updateFinanceForm;fEl('financeOwner').onchange=()=>{if(financeOwners().includes(fVal('financeOwner'))&&fVal('financeOwner')!=='共用')fEl('financePayer').value=fVal('financeOwner');updateFinanceForm();};fEl('financeDebtKind').onchange=updateFinanceForm;fEl('financeForm').addEventListener('input',financePreview);fEl('financeForm').onsubmit=lockLedgerWrite(saveFinanceForm);
+  fEl('expenseForm').addEventListener('change',e=>{if(['payMethod','mainCategory','subCategory','user','targetUser'].includes(e.target.id)||e.target.name==='type')refreshDailyCardSelect();});
 }
+
+// 信用卡：以期初剩餘欠款為基準，後續刷卡、還款由連動主檔計算。
+function creditInfo(owner){const cards=[...financeTotals(financeRecords()).debts.values()].filter(x=>x.kind==='信用卡'&&x.owner===owner);const knownAvailable=cards.filter(x=>x.limit!=null).reduce((a,x)=>a+x.limit-x.balance,0);return {cards,knownAvailable,label:!cards.length?'未登記':cards.some(x=>x.limit==null)?(cards.some(x=>x.limit!=null)?fMoney(knownAvailable)+'（部分未設定）':'額度未設定'):fMoney(knownAvailable)};}
+function creditCardsHtml(owner){return creditInfo(owner).cards.map(x=>`<div class="credit-line"><span>${fText(x.name)}｜欠款 ${fMoney(x.balance)}｜可用 ${x.limit==null?'未設定':fMoney(x.limit-x.balance)}</span>${x.openId?` <button type="button" class="finance-small-btn" onclick="editCreditOpening('${fText(x.openId)}')">額度／期初</button>`:''}</div>`).join('');}
+window.editCreditOpening=id=>{const r=financeRecordForExpense(id);if(r)openFinanceForm('debtOpen',r);};
+function dailyCardMode(){if(fVal('mainCategory')===NON_EXPENSE_MAIN&&fVal('subCategory')==='繳信用卡')return 'repay';if(fVal('payMethod')==='信用卡'&&document.querySelector('#expenseForm select[name="type"]').value==='expense'&&fVal('mainCategory')!==NON_EXPENSE_MAIN)return 'cardSpend';return '';}
+function refreshDailyCardSelect(selected){const mode=dailyCardMode(),el=fEl('dailyCardWrap');el.hidden=!mode;if(!mode)return;const opts=[['','請選擇信用卡銀行']];for(const [key,x] of financeTotals(financeRecords()).debts){if(x.kind==='信用卡'&&x.openId&&(mode==='repay'||x.owner===fVal('user')))opts.push([key,`${x.owner} · ${x.name}（欠 ${fMoney(x.balance)}）`]);}fillFinanceOptions('dailyCardSelect',opts,selected??fVal('dailyCardSelect'));fEl('dailyCardLabel').textContent=mode==='repay'?'要繳款的信用卡':'刷卡銀行';fEl('dailyCardNote').textContent=opts.length===1?'尚未登記信用卡，請到貸款帳本新增期初信用卡。':mode==='repay'?'還款同步減少欠款，不重複計入生活支出。':'刷卡增加信用卡欠款，並依被使用者計入預算。';}
+
+// ===== 專款保留：同一實際帳戶中的虛擬專款，不是消費，也不重複扣款 =====
+function fundLedger(a){return a.startsWith('save')?STOCK_LEDGER:'日常帳本';}
+function fundKey(owner,method){return JSON.stringify([owner,method]);}
+function validateFund(r){if(!FUND_ACTIONS.includes(r.action)||!financeOwners().includes(r.owner)||r.owner==='共用'||r.payer!==r.owner||!['銀行','現金'].includes(r.method)||!Number.isFinite(r.amount)||r.amount<=0||!/^\d{4}-\d{2}-\d{2}$/.test(r.date)||r.date>formatDate(new Date()))throw Error('請選擇有效資金所有人、帳戶、日期及正數金額。');}
+function fundTotals(records,strict=false){const map=new Map();for(const r of [...records].filter(x=>FUND_ACTIONS.includes(x.action)).sort(financeSort)){const key=fundKey(r.owner,r.method),x=map.get(key)||{owner:r.owner,method:r.method,savings:0,rent:0};if(r.action==='saveDeposit')x.savings=fRound(x.savings+r.amount);else if(r.action==='saveWithdraw')x.savings=fRound(x.savings-r.amount);else if(r.action==='rentReserve')x.rent=fRound(x.rent+r.amount);else if(r.action==='rentRelease')x.rent=fRound(x.rent-r.amount);else if(r.action==='rentPay')x.rent=fRound(Math.max(0,x.rent-r.amount));if(strict&&(x.savings<0||x.rent<0))throw Error(`${r.owner} ${r.method} ${r.date}：取出或解除金額超過專款餘額，請先核對後續紀錄。`);map.set(key,x);}return map;}
+let fundEdit=null;
+function openFundForm(action,record=null,prefill=null){if(isSyncing||pendingLedgerWrites)return alert('資料同步中，請稍後操作。');const owners=financeOwners().filter(x=>x!=='共用');if(!owners.length)return alert('請先新增使用者。');fundEdit=record;const allowed=record?[record.action]:isStockLedger()?['saveWithdraw']:FUND_ACTIONS;fillFinanceOptions('fundAction',allowed.map(a=>[a,FIN_ACTION_LABEL[a]]),action);fEl('fundAction').disabled=!!record;const owner=record?.owner||prefill?.payer||prefill?.owner||owners[0];fillFinanceOptions('fundOwner',owners.map(x=>[x,x]),owner);const targets=financeOwners().map(x=>[x,x]);if(record?.dailyTarget&&!targets.some(x=>x[0]===record.dailyTarget))targets.push([record.dailyTarget,record.dailyTarget]);fillFinanceOptions('fundTarget',targets,record?.dailyTarget||prefill?.owner||owner);fEl('fundMethod').value=record?.method||prefill?.method||'銀行';fEl('fundDate').max=formatDate(new Date());fEl('fundDate').value=record?.date||prefill?.date||formatDate(new Date());fEl('fundAmount').value=record?.amount??'';fEl('fundMemo').value=record?.memo||'';fEl('fundTitle').textContent=record?'編輯資金紀錄':'新增資金紀錄';refreshFundPreview();fEl('fundModal').style.display='flex';}
+function refreshFundPreview(){const a=fVal('fundAction'),owner=fVal('fundOwner'),method=fVal('fundMethod'),amount=fNum('fundAmount'),x=fundTotals(financeRecords().filter(r=>r.id!==fundEdit?.id)).get(fundKey(owner,method))||{savings:0,rent:0};fEl('fundTargetWrap').hidden=a!=='rentPay';let text=a==='saveDeposit'?'存款增加、日常可用資金減少，不計入消費。':a==='saveWithdraw'?'存款減少、日常可用資金增加，不計入收入。':a==='rentReserve'?'鎖住房租，不計入消費、不增加存款。':a==='rentRelease'?'解除保留，回到日常可用資金，不計入收入。':`實際租金計入固定支出；依交易日期優先使用預留，剩餘預留不自動解除。`;fEl('fundPreview').textContent=text+(a.startsWith('save')?` 目前存款 ${fMoney(x.savings)}`:` 目前預留 ${fMoney(x.rent)}`);}
+async function saveFund(e){e.preventDefault();const btn=fEl('fundSave');if(btn.disabled)return;btn.disabled=true;try{const action=fVal('fundAction'),owner=fVal('fundOwner'),method=fVal('fundMethod'),amount=fNum('fundAmount'),date=fVal('fundDate'),r={id:fundEdit?.id||'fin_'+(globalThis.crypto?.randomUUID?.()||Date.now()+'_'+Math.random().toString(36).slice(2)),type:FINANCE_TYPE,ledgerName:fundLedger(action),action,owner,payer:owner,method,amount,date,memo:fVal('fundMemo'),dailyTarget:action==='rentPay'?fVal('fundTarget'):owner,dailyProject:fundEdit?.dailyProject||'',dailyRepaid:!!fundEdit?.dailyRepaid,createdAt:fundEdit?.createdAt??Date.now(),updatedAt:fundEdit?.updatedAt||0,isDeleted:false};validateFund(r);if(currentLedgerName()==='日常帳本'&&['saveDeposit','rentReserve'].includes(action)){const b=window.getUserBalance(owner);const old=fundEdit?.owner===owner&&fundEdit?.method===method&&fundEdit?.action===action?fundEdit.amount:0;if(amount>b[method==='銀行'?'bank':'cash']+old)throw Error('預留／存入金額超過目前日常可用資金，請核對帳戶。');}financeEdit=fundEdit;try{await commitFinanceRecord(r);}finally{financeEdit=null;}fEl('fundModal').style.display='none';fundEdit=null;alert('資金紀錄已同步。');}catch(err){alert('無法儲存：'+err.message);}finally{btn.disabled=false;}}
+function renderFundPanel(){const el=fEl('fundPanel'),daily=currentLedgerName()==='日常帳本',stock=isStockLedger();el.hidden=!(daily||stock);if(el.hidden)return;const rows=[...fundTotals(financeRecords()).values()],key=stock?'savings':'rent',total=rows.reduce((s,x)=>s+x[key],0);const visible=rows.filter(x=>x[key]!==0);const actions=stock?['saveWithdraw']:['saveDeposit','saveWithdraw','rentReserve','rentRelease','rentPay'];el.innerHTML=`<div class="section-header"><span>${stock?'💰 不可動用存款':'🏠 房租預留'}</span><strong>${fMoney(total)}</strong></div><div class="budget-note">${stock?'專款存款與股票分開計算，不列入日常可用資金；新增存款請到日常帳本。':'不需要設定固定繳租日或金額；預留不是消費、也不是存款。實際繳租才列入預算。'}</div><div class="finance-actions">${actions.map(a=>`<button type="button" data-fund="${a}">${FIN_ACTION_LABEL[a]}</button>`).join('')}</div>${visible.map(x=>`<div class="finance-account"><div class="finance-account-top"><span>${fText(x.owner)} · ${fText(x.method)}</span><strong>${fMoney(x[key])}</strong></div></div>`).join('')||'<div class="empty-state">尚未登記</div>'}`;el.querySelectorAll('[data-fund]').forEach(b=>b.onclick=()=>openFundForm(b.dataset.fund));}
+fEl('fundForm').addEventListener('input',refreshFundPreview);fEl('fundForm').addEventListener('change',refreshFundPreview);fEl('fundForm').onsubmit=lockLedgerWrite(saveFund);
