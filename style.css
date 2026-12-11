@@ -153,3 +153,96 @@ body.entry-open{overflow:hidden;overscroll-behavior:none}
 #entryBody .form-group{margin:0!important}#entryBody .form-group.row{gap:8px;align-items:flex-start!important}#entryBody .col{min-width:0}#entryBody label{margin:0 0 2px;font-size:12px;line-height:1.25;color:#555}#entryBody label input,#entryBody label select{margin:2px 0 0}#entryBody input:not([type=checkbox]):not([type=hidden]),#entryBody select{min-height:32px;height:34px;padding:4px 6px;font-size:16px;width:100%;box-sizing:border-box}#entryBody .quick-add{padding:1px 4px;font-size:10px}#entryBody .finance-preview{margin:0;padding:5px 8px;font-size:12px;line-height:1.3}#entryBody .budget-note{margin:0;font-size:11px}#entryBody .form-group.row>.col[style*="padding-top"]{padding-top:12px!important}#entryBody .form-group.row>.col[style*="padding-top"] label{white-space:nowrap}
 #entryFooter{display:flex;gap:8px;flex:none;margin:0}#entryNext{flex:1;min-height:38px;border:0;border-radius:7px;background:#ff9bbb;color:white;font-size:16px;font-weight:bold;cursor:pointer}#entryPrev{min-width:76px}
 @media(max-height:460px){#entryDialog{padding:6px 10px;gap:4px;border-radius:10px}#entryHead strong{font-size:15px}#entryBack,#entryPrev{padding:4px 6px}#entryKind{height:30px}#entryNext{min-height:32px}}
+
+[hidden]{display:none!important}body{margin:0}body.entry-open{overflow:hidden}#entryShell{padding:8px;top:var(--entry-top,0px)}#entryDialog{height:min(100%,610px);border-radius:24px;padding:12px 13px;gap:7px}#entryHead{grid-template-columns:60px 1fr 60px}#entryBack,#entryPrev,#entryNext,#entryKind,#entryBody input:not([type=checkbox]),#entryBody select,#entryBody textarea,.quick-btn{border-radius:999px!important}#entryBody .form-group.row{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:9px}#entryBody .col{min-width:0;max-width:100%;width:100%;overflow:hidden}#entryBody input,#entryBody select{min-width:0;max-width:100%;box-sizing:border-box}#entryBody input[type=date]{display:block;min-width:0;max-width:100%;width:100%;appearance:none;-webkit-appearance:none;text-align:left}#entryBody input[type=date]::-webkit-date-and-time-value{text-align:left;min-width:0}#entryBody .form-group.row input[type=date]{font-size:14px}#entryBody label{font-size:12px;line-height:1.25}#entryBody form{gap:7px}#entryBody input:not([type=checkbox]),#entryBody select{height:35px;padding:5px 10px}#entryBody select{padding-right:4px}#entryBody{flex:1;min-height:0;overflow:hidden}#entryBody .entry-off{display:none!important}.quick-strip{display:flex;gap:5px;overflow-x:auto;overflow-y:hidden;flex:none;scrollbar-width:none;white-space:nowrap;padding:1px 0}.quick-strip::-webkit-scrollbar{display:none}.quick-btn{flex:0 0 auto;border:1px solid #efc3d2;background:#fff2f6;color:#ad2455;padding:6px 10px;font-size:12px;font-weight:bold;cursor:pointer}.quick-btn.selected{background:#ff9bbb;color:#fff;border-color:#ff9bbb}.demo-toast{position:fixed;bottom:75px;left:50%;transform:translateX(-50%);padding:10px 18px;border-radius:999px;background:#333;color:white;font-size:13px;z-index:230;white-space:nowrap}.mock-background{max-width:650px;margin:auto}.preview-note{text-align:center;font-size:12px;color:#888;padding:8px}.checklabel{display:flex;align-items:center;gap:5px;height:35px;white-space:nowrap;font-weight:bold;color:#e65100!important}.checklabel input{width:16px;height:16px;flex:none}.entry-unit{min-width:0}.quick-add{display:none}.demo-calendar .cal-day{min-height:35px}#entryHead strong{font-size:17px}#entryKindRow label{font-size:12px}#entryFooter button{min-height:38px} @media(max-height:460px){#entryDialog{gap:4px;padding:6px 10px} .quick-btn{padding:4px 8px}#entryBody form{gap:4px}#entryHead strong{font-size:15px}#entryFooter button{min-height:32px}} @media(max-width:350px){#entryDialog{padding:8px}#entryBody input[type=date]{font-size:12px!important}#entryBody input,#entryBody select{padding-left:7px!important}}
+
+/* 依表單內容決定視窗高度；小螢幕仍採分頁，不允許垂直捲動 */
+#entryDialog{height:auto;max-height:100%;flex:0 1 auto;gap:7px}
+#entryBody{flex:0 0 auto;min-height:0;overflow:hidden}
+#entryFooter{flex:0 0 auto;margin:0}
+#flowStrip{display:grid;grid-template-columns:1fr 1fr;gap:7px;flex:none}
+#flowStrip button{border:1px solid #efc3d2;border-radius:999px;background:#fff2f6;color:#ad2455;font-size:15px;font-weight:bold;padding:7px;cursor:pointer}
+#flowStrip button.selected{background:#ff9bbb;color:white;border-color:#ff9bbb}
+#entryBody .entry-unit{flex:none}
+.quick-btn{padding:6px 8px}
+
+#entryDialog{height:auto;max-height:100%;flex:0 1 auto;overflow:hidden}#entryBody{flex:0 1 auto;min-height:0;overflow:hidden}#entryBody .form-group.row{grid-template-columns:repeat(2,minmax(0,1fr))}#entryBody .form-group.row:has(#demoFlowType){grid-template-columns:1fr}#entryBody input[type=date]{min-width:0;width:100%;max-width:100%;appearance:none;-webkit-appearance:none}#entryBody .col{min-width:0;max-width:100%;overflow:hidden}#entryBody .finance-preview,#entryBody .budget-note{display:none!important}#entryBody form{gap:4px}#entryBody #financeStockFields[hidden],#entryBody #financeDebtFields[hidden]{display:none!important}#entryFooter{margin-top:0}#quickStrip{display:flex;flex-wrap:nowrap;gap:4px;overflow-x:auto;scrollbar-width:none}#quickStrip .quick-btn{flex:1 0 auto;padding:5px 8px}#entryShell[hidden],#entryBody[hidden]{display:none!important}#entryBody #demoFlowType{display:none!important}#entryBody input,#entryBody select{min-width:0}#entryBody .form-group.row>.col:only-child{grid-column:1/-1}#entryDialog{border-radius:24px}
+#entryDialog{height:auto!important;max-height:100%;}#entryBody{flex:0 1 auto!important}#entryKindRow{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:9px}#entryKindRow label{display:block;margin:0 0 2px;font-size:12px;color:#555}#entryKindRow input,#entryKindRow select{width:100%;min-width:0;max-width:100%;height:35px;font-size:14px;padding:5px 9px;border-radius:999px;box-sizing:border-box}#entryKindRow input[type=date]{appearance:none;-webkit-appearance:none}#entryKindRow input::-webkit-date-and-time-value{text-align:left}#entryBody .quick-add{display:inline-block!important;cursor:pointer}#entryBody label:has(> #financeAction),#entryBody label:has(> #fundAction){display:none!important}#entryBody [data-date-original]{display:none!important}#entryBody .entry-unit[hidden]{display:none!important}#entryBody .entry-unit{overflow:visible}#page-charts select,#page-charts input:not([type=checkbox]),#page-charts button,#page-charts .select-box,#page-compare select,#page-compare .select-box,#page-compare button{border-radius:999px!important}#budgetCycleText{display:none!important}#chartShowTransfer,#compareShowTransfer{display:none!important}#chartShowTransferLabel,#compareShowTransferLabel{display:none!important}#entryBody #financeMethod{border-radius:999px}#entryBody .stock-code-line{display:flex;align-items:center;justify-content:space-between}#entryBody .quick-add{white-space:nowrap}#entryBody #financePayerWrap{min-width:0}
+
+/* 存款帳本：持股及已實現損益專屬版面 */
+.portfolio-owner{margin:0 0 14px;border:1px solid #f0d6e0;border-radius:15px;background:#fff;overflow:hidden;box-shadow:0 2px 8px #57203b08}.portfolio-head{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:12px;background:#fff1f6;color:#963054;font-size:16px;font-weight:700}.portfolio-head strong{font-size:20px;font-variant-numeric:tabular-nums;white-space:nowrap}.portfolio-list{padding:0 12px}.portfolio-item{padding:11px 0;border-bottom:1px solid #f0e6eb}.portfolio-item:last-child{border:0}.portfolio-name{display:flex;align-items:center;gap:8px;min-width:0;font-size:15px;font-weight:700;color:#333;margin-bottom:9px}.portfolio-code{background:#f5edf1;color:#8b526a;padding:3px 7px;border-radius:999px;font-size:12px;font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap}.portfolio-metrics{display:grid;grid-template-columns:.85fr 1fr 1.25fr;gap:5px;align-items:start}.portfolio-metrics>div{min-width:0;padding:7px 5px;background:#faf7f9;border-radius:8px;text-align:right;font-variant-numeric:tabular-nums}.portfolio-metrics span{display:block;font-size:11px;font-weight:500;color:#777;line-height:1.3;margin-bottom:3px;white-space:nowrap}.portfolio-metrics strong{display:block;font-size:14px;line-height:1.25;white-space:nowrap;letter-spacing:-.35px;color:#333}.portfolio-metrics>div:last-child strong{color:#ad2455}.portfolio-profit .portfolio-metrics{grid-template-columns:1.2fr .85fr 1.2fr}.portfolio-empty{text-align:right;padding:12px 0;color:#555;font-weight:bold}.portfolio-group-metrics{padding:0 12px 12px;background:#fff1f6}.portfolio-group-metrics .portfolio-metrics>div{background:#fff}.portfolio-profit .portfolio-head strong{font-size:18px}.portfolio-profit .portfolio-name{margin-bottom:7px}@media(max-width:360px){.portfolio-list{padding:0 8px}.portfolio-metrics{gap:3px}.portfolio-metrics>div{padding:6px 3px}.portfolio-metrics strong{font-size:12px}.portfolio-head{padding:10px}.portfolio-head strong{font-size:18px}}
+
+
+#dailyCategoryRow[hidden]{display:none!important}
+#financeSellCode[hidden],#financeCode[hidden],#sellAvailable[hidden]{display:none!important}.sell-available{display:block;color:#963054;font-size:12px;margin:3px 0 0 8px;font-weight:600}.loan-head-right{display:flex;align-items:center;gap:8px}.portfolio-loan .portfolio-head .finance-small-btn{background:white;color:#963054;border:1px solid #ebc9d8;border-radius:999px;white-space:nowrap}.portfolio-loan .loan-title{margin-bottom:8px}.portfolio-loan .loan-title strong{margin-left:auto;color:#ad2455;font-size:16px;white-space:nowrap}.portfolio-loan .loan-actions{justify-content:flex-end;flex-wrap:nowrap}.portfolio-loan .loan-actions button{border-radius:999px}
+
+/* V6 統計列：百分比及剩餘金額使用一致的緊湊排版 */
+#customChartBars .budget-chart-row{background:#fff;border:1px solid #eee1e7;border-radius:14px;padding:10px 10px 9px;margin:0 0 10px;box-shadow:0 1px 3px #73344c08}
+#customChartBars .budget-chart-label{gap:6px;min-width:0;margin:0 0 7px;align-items:center;font-size:13px}
+#customChartBars .budget-cat-label{font-weight:700;min-width:0;overflow:hidden;text-overflow:ellipsis}
+#customChartBars .budget-chart-values{gap:6px;flex-shrink:0;align-items:center}
+#customChartBars .budget-chart-values>b{font-size:14px;color:#333;font-weight:750;white-space:nowrap}
+.budget-pct{display:inline-flex;align-items:center;justify-content:center;min-width:48px;padding:3px 6px;background:#f9edf3;color:#98506c;border-radius:999px;font-size:11px;font-weight:700;line-height:1.3;font-variant-numeric:tabular-nums;white-space:nowrap}
+.budget-rem{display:inline-flex;align-items:baseline;gap:3px;color:#54454c;font-size:11px;font-weight:500;white-space:nowrap;font-variant-numeric:tabular-nums}
+.budget-rem-label{color:#8b7b83;font-size:11px;font-weight:500}.budget-rem strong{font-size:12px;color:inherit;font-weight:700}.budget-pct.budget-over{background:#ffeaed;color:#bf324b!important}.budget-rem.budget-over,.budget-rem.budget-over .budget-rem-label{color:#bf324b!important}
+#customChartBars .budget-arrow{display:none}#customChartBars .budget-track{height:10px;border:1px solid #f0dce2;background:#fff;border-radius:999px}#customChartBars .budget-track .bar-fill{border-radius:999px;background:#ef5350!important}#customChartBars .budget-subs{margin-top:5px}
+#chartSummaryText:has(.budget-summary-main){display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;flex-wrap:wrap}.budget-summary-main{font-size:14px;font-weight:600;color:#963054}.budget-summary-main b{font-size:18px;color:#ad2455}.budget-summary-meta{display:flex;align-items:center;gap:8px}#chartSummaryText .budget-pct{font-size:12px}#chartSummaryText .budget-rem strong{font-size:13px}
+@media(max-width:390px){#customChartBars{padding-left:9px;padding-right:9px}#customChartBars .budget-chart-row{padding:9px 7px}#customChartBars .budget-chart-label{font-size:12px;gap:4px}#customChartBars .budget-chart-values{gap:4px}#customChartBars .budget-chart-values>b{font-size:12px}.budget-pct{min-width:39px;padding:3px 4px;font-size:10px}.budget-rem strong{font-size:11px}.budget-rem-label{font-size:10px}}
+/* 必填欄位以紅色星號標記，依 required 狀態自動更新 */
+label:has(+ :is(input,select,textarea)[required]:not([hidden]):not([disabled]))::before,
+label:has(> :is(input,select,textarea)[required]:not([type=hidden]):not([hidden]):not([disabled]))::before{content:'＊';color:#d32f2f;font-weight:700;margin-right:3px;font-size:12px}
+#entryBody .form-group.row:has(#demoFlowType){grid-template-columns:repeat(2,minmax(0,1fr))}
+
+
+/* 股票代號的必填星號與文字同行，不額外佔用高度 */
+label:has(> .stock-code-line)::before{content:none!important;display:none!important}
+#entryBody .stock-code-title{display:inline-flex;align-items:baseline;white-space:nowrap;gap:2px}
+label:has(> :is(#financeCode,#financeSellCode)[required]:not([hidden]):not([disabled])) .stock-code-title::before{content:'＊';color:#d32f2f;font-weight:700;font-size:12px;line-height:1;}
+
+
+
+/* V11：統計頁統一放大文字，百分比採純紅字 */
+#page-charts {
+  font-family: inherit;
+  font-size: 15px !important;
+  font-weight: 600 !important;
+}
+#page-charts * {
+  font-family: inherit !important;
+  font-size: inherit !important;
+  font-weight: inherit !important;
+  font-variant-numeric: tabular-nums;
+}
+#page-charts .budget-pct,
+#page-charts .budget-pct.budget-over {
+  color: #d32f2f !important;
+  background: transparent !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+  min-width: 0 !important;
+  padding: 0 !important;
+}
+@media (max-width: 390px) {
+  #page-charts {font-size: 14px !important;}
+  #customChartBars .budget-chart-label,
+  #customChartBars .budget-chart-values {gap: 3px;}
+}
+
+
+/* V12：貸款與信用卡採用同一套持股卡片樣式 */
+.portfolio-debt .portfolio-head .finance-small-btn{background:#fff;color:#963054;border:1px solid #ebc9d8;border-radius:999px;padding:6px 12px;flex:none;white-space:nowrap}
+.portfolio-debt .debt-item-top{display:flex;align-items:center;justify-content:space-between;gap:6px;margin-bottom:8px;min-width:0}
+.portfolio-debt .debt-name{margin:0;flex:1;min-width:0;flex-wrap:wrap;gap:4px 6px}
+.portfolio-debt .debt-name>span:last-child{min-width:0;overflow-wrap:anywhere}
+.portfolio-debt .debt-actions{flex:0 0 auto;gap:4px;overflow:visible;white-space:nowrap}
+.portfolio-debt .debt-actions button{border-radius:999px;padding:5px 7px;font-size:13px;flex:none}
+.portfolio-debt .debt-metrics .portfolio-metrics{grid-template-columns:repeat(3,minmax(0,1fr))}
+.portfolio-debt .debt-metrics-single .portfolio-metrics{grid-template-columns:minmax(0,1fr)}
+.portfolio-debt .debt-metrics-single .portfolio-metrics>div{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px}
+.portfolio-debt .debt-metrics-single .portfolio-metrics span{margin:0}
+.portfolio-debt .debt-metrics .portfolio-metrics strong{white-space:normal;overflow-wrap:anywhere}
+.portfolio-debt.debt-summary .portfolio-list{padding-top:10px;padding-bottom:10px}
+@media(max-width:360px){.portfolio-debt .debt-actions button{padding:5px;font-size:12px}.portfolio-debt .debt-item-top{gap:4px}.portfolio-debt .portfolio-head .finance-small-btn{padding:5px 8px}.portfolio-debt .debt-name{font-size:14px}}
+
+#debtCorrectionDialog::backdrop{background:#0006}#debtCorrectionDialog [hidden]{display:none!important}

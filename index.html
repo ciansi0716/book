@@ -3,8 +3,9 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-  <title>專業記帳 APP</title>
-  <link rel="stylesheet" href="style.css?v=20261211-fundui2">
+  <title>家庭記帳</title>
+  
+  <link rel="stylesheet" href="style.css?v=13live">
 </head>
 <body>
 
@@ -93,10 +94,10 @@
             <input type="checkbox" id="chartShowUnrepaid" style="width:16px; height:16px; margin-right:4px;"> 僅看未還款
           </label>
           <label style="display:flex; align-items:center; font-size:14px; font-weight:bold; color:#555; cursor:pointer; padding:5px;">
-            <input type="checkbox" id="chartShowCheckout" style="width:16px; height:16px; margin-right:4px;"> 顯示結帳
+            <input type="checkbox" id="chartShowCheckout" style="width:16px; height:16px; margin-right:4px;"> 非支出
           </label>
-          <label style="display:flex; align-items:center; font-size:14px; font-weight:bold; color:#555; cursor:pointer; padding:5px;">
-            <input type="checkbox" id="chartShowTransfer" style="width:16px; height:16px; margin-right:4px;"> 顯示轉帳
+          <label id="chartShowTransferLabel" hidden style="display:flex; align-items:center; font-size:14px; font-weight:bold; color:#555; cursor:pointer; padding:5px;">
+            <input type="checkbox" id="chartShowTransfer" style="width:16px; height:16px; margin-right:4px;"> 非支出
           </label>
         </div>
         <p id="budgetCycleText" class="budget-note merged-chart-note" hidden></p>
@@ -145,10 +146,10 @@
             <input type="checkbox" id="compareShowUnrepaid" style="width:16px; height:16px; margin-right:4px;"> 僅看未還款
           </label>
           <label style="display:flex; align-items:center; font-size:14px; font-weight:bold; color:#555; cursor:pointer; padding:5px;">
-            <input type="checkbox" id="compareShowCheckout" style="width:16px; height:16px; margin-right:4px;"> 顯示結帳
+            <input type="checkbox" id="compareShowCheckout" style="width:16px; height:16px; margin-right:4px;"> 非支出
           </label>
-          <label style="display:flex; align-items:center; font-size:14px; font-weight:bold; color:#555; cursor:pointer; padding:5px;">
-            <input type="checkbox" id="compareShowTransfer" style="width:16px; height:16px; margin-right:4px;"> 顯示轉帳
+          <label id="compareShowTransferLabel" hidden style="display:flex; align-items:center; font-size:14px; font-weight:bold; color:#555; cursor:pointer; padding:5px;">
+            <input type="checkbox" id="compareShowTransfer" style="width:16px; height:16px; margin-right:4px;"> 非支出
           </label>
         </div>
         <div id="compareChartArea" style="width:100%; height:260px; margin-top:10px;"></div>
@@ -280,7 +281,7 @@
 
   
 
-<div id="entryShell" hidden><div id="entryDialog" role="dialog" aria-modal="true" aria-labelledby="entryTitle"><div id="entryHead"><button type="button" id="entryBack">返回</button><strong id="entryTitle">新增記帳</strong><span id="entryStep"></span></div><div id="entryKindRow"><label for="entryKind">交易類型</label><select id="entryKind"></select></div><div id="entryBody"><div id="addModal" class="modal">
+<div id="entryShell" hidden><div id="entryDialog" role="dialog" aria-modal="true" aria-labelledby="entryTitle"><div id="entryHead"><button type="button" id="entryBack">返回</button><strong id="entryTitle">新增記帳</strong><span id="entryStep"></span></div><div id="flowStrip" hidden><button type="button" data-flow="expense">支出</button><button type="button" data-flow="income">收入</button></div><div id="quickStrip" hidden></div><div id="entryKindRow"><div class="col"><label for="entryKind">交易類型</label><select id="entryKind" required></select></div><div class="col"><label for="entryDate">日期</label><input type="date" id="entryDate" required></div></div><div id="entryBody"><div id="addModal" class="modal">
     <div class="modal-content">
       <span class="close-btn" id="closeModalBtn">&times;</span>
       <h2 style="margin-top:0;">新增記帳</h2>
@@ -289,25 +290,22 @@
         <input type="hidden" id="expenseOperation" name="operation" value="add">
         <input type="hidden" id="formLedger" name="ledgerName">
         
+        <input type="date" id="date" name="date" required data-date-original hidden>
         <div class="form-group row">
-          <div class="col"><label>日期</label><input type="date" id="date" name="date" required></div>
-          <div class="col"><label>收支</label><select name="type"><option value="expense">支出</option><option value="income">收入</option></select></div>
-        </div>
-        <div class="form-group row">
-          <div class="col"><label>金額</label><input type="number" name="amount" required></div>
+          <div class="col" id="demoFlowType" hidden><label>收支</label><select name="type"><option value="expense">支出</option><option value="income">收入</option></select></div>
           <div class="col"><label>付款方式</label>
             <select id="payMethod" name="payMethod" required><option value="" disabled selected></option>
               <option value="現金">現金</option>
               <option value="銀行">銀行</option>
               <option value="信用卡">信用卡</option>
             </select>
-          </div>
+          </div><div class="col"><label>金額</label><input type="number" name="amount" required min="0.01" step="0.01" inputmode="decimal"></div>
         </div>
         <div class="form-group row">
           <div class="col"><label>付款人 <span class="quick-add" onclick="quickAdd('使用者')">➕新增</span></label><select id="user" name="user" required></select></div>
           <div class="col"><label>被使用者</label><select id="targetUser" name="targetUser" required></select></div>
         </div>
-        <div class="form-group row">
+        <div class="form-group row" id="dailyCategoryRow">
           <div class="col"><label>大項目 <span class="quick-add" onclick="quickAdd('大分類')">➕新增</span></label><select id="mainCategory" name="mainCategory" required></select></div>
           <div class="col"><label>小項目 <span class="quick-add" onclick="quickAdd('小分類')">➕新增</span></label><select id="subCategory" name="subCategory" required></select></div>
         </div>
@@ -330,17 +328,25 @@
     <span class="close-btn" onclick="document.getElementById('financeModal').style.display='none'">&times;</span><h2 id="financeTitle">新增連動明細</h2>
     <form id="financeForm">
       <label>交易類型<select id="financeAction"><option value="buy">股票買進</option><option value="sell">股票賣出</option><option value="stockOpen">期初持股（不扣日常餘額）</option><option value="debtOpen">期初欠款（不扣日常餘額）</option><option value="debtAdd">新增欠款（僅增加債務）</option><option value="repay">貸款／信用卡還款</option></select></label>
-      <div class="form-group row"><div class="col"><label>日期<input type="date" id="financeDate" required></label></div><div class="col"><label>持有人／欠款人<select id="financeOwner" required></select></label></div></div>
-      <div id="financeStockFields"><div class="form-group row"><div class="col"><label>股票代號<input id="financeCode" placeholder="0050" maxlength="30"></label></div><div class="col"><label>股票名稱<input id="financeName" placeholder="元大台灣50" maxlength="80"></label></div></div><div class="form-group row"><div class="col"><label>股數<input type="number" id="financeQty" min="1" step="1" inputmode="numeric"></label></div><div class="col"><label>每股價格／期初成本<input type="number" id="financePrice" min="0" step="0.000001"></label></div></div><div class="form-group row"><div class="col"><label>手續費<input type="number" id="financeFee" min="0" step="0.01" value="0"></label></div><div class="col" id="financeTaxWrap"><label>交易稅<input type="number" id="financeTax" min="0" step="0.01" value="0"></label></div></div></div>
-      <div id="financeDebtFields" hidden><label>欠款類型<select id="financeDebtKind"><option>貸款</option><option>信用卡</option></select></label><label id="financeLoanCategoryWrap" hidden>貸款分類<select id="financeLoanCategory"><option value="">依名稱判斷</option><option>房貸</option><option>車貸</option><option>信貸</option><option>其他貸款</option></select></label><label id="financeDebtNameWrap">貸款／信用卡名稱<input id="financeDebtName" placeholder="例如：車貸、台新信用卡" maxlength="100"></label><label id="financeDebtSelectWrap" hidden>選擇既有欠款<select id="financeDebtSelect"></select></label><label id="financeAmountLabel">金額（本金及利息合計）<input type="number" id="financeAmount" min="0" step="0.01"></label><label id="financeCreditLimitWrap" hidden>信用卡額度<input type="number" id="financeCreditLimit" min="0" step="1" placeholder="未設定"></label></div>
-      <div id="financeCashFields" class="form-group row"><div class="col"><label>日常付款／收款人<select id="financePayer"></select></label></div><div class="col"><label>日常帳戶<select id="financeMethod"><option value="" disabled selected></option><option>銀行</option><option>現金</option></select></label></div></div>
+      <input type="date" id="financeDate" required data-date-original hidden><div class="form-group row"><div class="col"><label><span id="financeOwnerLabel">持有人</span><select id="financeOwner" required></select></label></div><div class="col" id="financePayerWrap"><label>付款人<select id="financePayer"></select></label></div></div>
+      <div id="financeStockFields"><div class="form-group row"><div class="col"><label><span class="stock-code-line"><span class="stock-code-title">股票代號</span></span><input id="financeCode" list="stockCodeList" placeholder="0050" maxlength="30"><select id="financeSellCode" hidden disabled></select><datalist id="stockCodeList"></datalist></label></div><div class="col"><label>股票名稱<input id="financeName" placeholder="元大台灣50" maxlength="80"></label></div></div><div class="form-group row"><div class="col"><label>股數<input type="number" id="financeQty" min="1" step="1" inputmode="numeric"><span id="sellAvailable" hidden class="sell-available"></span></label></div><div class="col"><label>每股價格<input type="number" id="financePrice" min="0" step="0.000001"></label></div></div><div class="form-group row"><div class="col"><label>手續費<input type="number" id="financeFee" min="0" step="0.01" value="0"></label></div><div class="col" id="financeTotalWrap"><label>總成本<input type="number" id="financeTotalCost" min="0.01" step="0.01"></label></div><div class="col" id="financeTaxWrap" hidden><label>交易稅<input type="number" id="financeTax" min="0" step="0.01" value="0"></label></div></div></div>
+      <div id="financeDebtFields" hidden><label>欠款類型<select id="financeDebtKind"><option>貸款</option><option>信用卡</option></select></label><label id="financeLoanCategoryWrap" hidden>貸款分類<select id="financeLoanCategory"><option value="">依名稱判斷</option><option>房貸</option><option>車貸</option><option>信貸</option><option>其他貸款</option></select></label><label id="financeDebtNameWrap">貸款／信用卡名稱<input id="financeDebtName" placeholder="例如：車貸、台新信用卡" maxlength="100"></label><label id="financeDebtSelectWrap" hidden>選擇欠款<select id="financeDebtSelect"></select></label><label id="financeAmountLabel">金額（本金及利息合計）<input type="number" id="financeAmount" min="0" step="0.01"></label><label id="financeCreditLimitWrap" hidden>信用卡額度<input type="number" id="financeCreditLimit" min="0" step="1" placeholder="未設定"></label></div>
+      <div id="financeCashFields" class="form-group" hidden><input type="hidden" id="financeMethod" value="銀行"></div>
       <label>備註<input id="financeMemo" maxlength="500"></label><div id="financePreview" class="finance-preview"></div>
       <button type="submit" id="financeSave" class="submit-btn">儲存</button>
     </form></div></div><div id="fundModal" class="modal"><div class="modal-content finance-modal-content">
 <span class="close-btn" onclick="document.getElementById('fundModal').style.display='none'">&times;</span><h2 id="fundTitle">資金管理</h2>
 <form id="fundForm"><label>操作<select id="fundAction"></select></label>
-<div class="form-group row"><div class="col"><label>資金所有人<select id="fundOwner" required></select></label></div><div class="col"><label>帳戶<select id="fundMethod" required><option value="" disabled selected></option><option>銀行</option><option>現金</option></select></label></div></div>
-<div class="form-group row"><div class="col"><label>日期<input type="date" id="fundDate" required></label></div><div class="col"><label>金額<input type="number" id="fundAmount" min="0.01" step="0.01" required></label></div></div><label id="fundPayerWrap" hidden><span id="fundPayerLabel">付款人</span><select id="fundPayer"></select></label><label id="fundTargetWrap" hidden>被使用者<select id="fundTarget"></select></label><label>備註<input id="fundMemo" maxlength="500"></label><div class="finance-preview" id="fundPreview"></div><button type="submit" class="submit-btn" id="fundSave">儲存</button></form></div></div></div><div id="entryFooter"><button type="button" id="entryPrev" hidden>上一步</button><button type="button" id="entryNext">儲存</button></div></div></div>
-  <script type="module" src="script.js?v=20261212-entry1" onerror="document.getElementById('syncStatus').textContent='程式載入失敗，請確認 script.js 已上傳及 Firebase SDK 可連線。'"></script>
+<input type="date" id="fundDate" required data-date-original hidden><div class="form-group row"><div class="col"><label>付款方式<select id="fundMethod" required><option value="" disabled selected></option><option>銀行</option><option>現金</option></select></label></div><div class="col"><label>金額<input type="number" id="fundAmount" min="0.01" step="0.01" required></label></div></div><div class="form-group row"><div class="col" id="fundOwnerWrap"><label><span id="fundOwnerLabel">收款人</span><select id="fundOwner" required></select></label></div><div class="col" id="fundPayerWrap" hidden><label><span id="fundPayerLabel">付款人</span><select id="fundPayer"></select></label></div></div><label id="fundTargetWrap" hidden>被使用者<select id="fundTarget"></select></label><label>備註<input id="fundMemo" maxlength="500"></label><div class="finance-preview" id="fundPreview"></div><button type="submit" class="submit-btn" id="fundSave">儲存</button></form></div></div><div id="demoTransferModal" class="modal"><div class="modal-content"><form id="demoTransferForm"><div class="form-group row"><input type="date" required id="demoTransferDate" data-date-original hidden><div class="col"><label>金額</label><input type="number" required min="0.01" step="0.01" id="demoTransferAmount"></div></div><div class="form-group row"><div class="col"><label>付款人</label><select id="demoTransferPayer" required></select></div><div class="col"><label>轉出帳戶</label><select id="demoTransferFrom" required><option value=""></option><option>現金</option><option>銀行</option></select></div></div><div class="form-group row"><div class="col"><label>收款人</label><select id="demoTransferReceiver" required></select></div><div class="col"><label>轉入帳戶</label><select id="demoTransferTo" required><option value=""></option><option>現金</option><option>銀行</option></select></div></div><div class="form-group"><label>備註</label><input id="demoTransferMemo"></div><button type="submit" hidden>儲存</button></form></div></div></div><div id="entryFooter"><button type="button" id="entryPrev" hidden>上一步</button><button type="button" id="entryNext">儲存</button></div></div></div>
+  <dialog id="debtCorrectionDialog" style="width:min(420px,calc(100% - 24px));max-height:calc(100dvh - 24px);border:0;border-radius:24px;padding:16px;box-shadow:0 12px 50px #0003;color:#333">
+<form id="debtCorrectionForm" style="display:grid;gap:10px;margin:0">
+<div style="display:flex;align-items:center;justify-content:space-between;gap:8px"><button id="debtCorrectionBack" type="button" class="finance-small-btn">返回</button><strong>校正</strong><span style="width:42px"></span></div>
+<strong id="debtCorrectionName"></strong>
+<div id="debtCorrectionLimitWrap" hidden><label for="debtCorrectionLimit"><span style="color:#d32f2f">＊</span>信用卡額度</label><input id="debtCorrectionLimit" type="number" min="0" step="1" inputmode="numeric" style="border-radius:999px"></div>
+<div><label for="debtCorrectionValue"><span style="color:#d32f2f">＊</span><span id="debtCorrectionLabel"></span></label><input id="debtCorrectionValue" type="number" step="1" inputmode="numeric" required style="border-radius:999px"></div>
+<button class="submit-btn" type="submit" id="debtCorrectionSave" style="border-radius:999px;margin:0;padding:10px">儲存</button>
+</form></dialog>
+
+<script type="module" src="script.js?v=13live"></script>
 </body>
 </html>

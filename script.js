@@ -134,7 +134,7 @@ function saveCurrentCache(ledger) {
 // ==========================================
 function needsLegacyNonExpenseMigration(e) {
     if (!e || e.isDeleted === true) return false;
-    if (e.mainCategory === '結帳') return true;
+    if (e.mainCategory === '結帳') return false;
     if (e.mainCategory === '轉帳' && e.subCategory === '轉帳') return true;
     if (e.mainCategory === '信用卡' && e.subCategory === '繳信用卡') return true;
     if (e.mainCategory === '現金存入' && e.subCategory === '現金存入') return true;
@@ -143,10 +143,7 @@ function needsLegacyNonExpenseMigration(e) {
 }
 
 async function migrateLegacyNonExpenseData(ledger) {
-    const manageToDelete = rawManageList.filter(d =>
-        (d.type === '大分類' && d.name === '結帳') ||
-        (d.type === '小分類' && d.parentName === '結帳' && d.name === '結帳')
-    );
+    const manageToDelete = [];
     const manageToMove = rawManageList.filter(d =>
         d.type === '小分類' && d.parentName === '結帳' && d.name !== '結帳'
     );
@@ -302,18 +299,18 @@ function unifiedFinanceRecord(item,prior,ts){
     if(item.legacyFinanceAction||LEGACY_FIN_ACTIONS.includes(item.financeAction))return legacyFinanceRecord({...item,legacyFinanceAction:item.legacyFinanceAction||item.financeAction},ts);
     const action=item.financeAction,stock=STOCK_ACTIONS.includes(action),cash=CASH_ACTIONS.includes(action),owner=item.targetUser||item.user;
     if(FUND_ACTIONS.includes(action)){const r={id:item.id,type:FINANCE_TYPE,ledgerName:fundLedger(action),action,owner,payer:item.user||owner,method:item.payMethod,date:item.date,amount:Number(item.amount),memo:item.financeMemo||item.content||'',createdAt:Number(item.createdAt||prior?.createdAt||0),updatedAt:ts,isDeleted:false,dailyTarget:item.dailyTarget||owner,dailyProject:item.dailyProject||'',dailyRepaid:item.dailyRepaid==='true'||item.dailyRepaid===true};validateFund(r);if(item.ledgerName!==r.ledgerName&&item.ledgerName!=='日常帳本')throw Error('資金帳本不符');return r;}
-    if(!stock&&!['debtOpen','debtAdd','repay','cardSpend'].includes(action))throw Error('不支援的連動類型：'+action);
+    if(!stock&&!['debtOpen','debtAdd','repay','cardSpend','debtAdjust'].includes(action))throw Error('不支援的連動類型：'+action);
     const ledger=stock?STOCK_LEDGER:LOAN_LEDGER;
     const amount=Number(item.amount),payer=cash?(item.user||owner):owner,method=item.payMethod==='存款'?'銀行':item.payMethod||'銀行';
     if(item.ledgerName!==ledger&&!(cash&&item.ledgerName==='日常帳本'))throw Error('連動帳本不符：'+item.id);
-    if(!financeOwners().includes(owner)||!financeOwners().includes(payer)||!['銀行','現金','信用卡'].includes(method)||!Number.isFinite(amount)||(amount<0||amount===0&&!(action==='debtOpen'&&item.debtKind==='信用卡'))||!/^\d{4}-\d{2}-\d{2}$/.test(item.date))throw Error('連動資料不完整：'+item.id);
+    if(!financeOwners().includes(owner)||!financeOwners().includes(payer)||!['銀行','現金','信用卡'].includes(method)||!Number.isFinite(amount)||(action!=='debtAdjust'&&(amount<0||amount===0&&!(action==='debtOpen'&&item.debtKind==='信用卡')))||!/^\d{4}-\d{2}-\d{2}$/.test(item.date))throw Error('連動資料不完整：'+item.id);
     const createdAt=item.createdAt!==undefined&&item.createdAt!==''?Number(item.createdAt):prior?.createdAt??(action==='stockOpen'||action==='debtOpen'?0:Number(item.id)||Date.parse(item.date));
     const r={id:item.id,type:FINANCE_TYPE,ledgerName:ledger,action,owner,payer,method,date:item.date,amount,memo:item.financeMemo||item.content||'',createdAt:Number.isFinite(createdAt)?createdAt:0,updatedAt:ts,isDeleted:false};
     if(stock){r.stockCode=String(item.stockCode||'').trim().toUpperCase();r.stockName=item.stockName||'';r.quantity=Number(item.quantity);r.unitPrice=Number(item.unitPrice);r.fee=Number(item.fee||0);r.tax=Number(item.tax||0);
-      if(!r.stockCode||!Number.isInteger(r.quantity)||r.quantity<=0||!Number.isFinite(r.unitPrice)||r.unitPrice<=0||![r.fee,r.tax].every(v=>Number.isFinite(v)&&v>=0)||Math.abs(fRound(r.quantity*r.unitPrice+(action==='sell'?-r.fee-r.tax:r.fee))-amount)>0.011)throw Error('股票股數、單價或成本不符：'+item.id);
+      if(action==='buy'&&r.quantity===0&&r.unitPrice===0&&amount>0){if(!r.stockCode||!Number.isFinite(r.fee)||r.fee<0||r.fee>amount||r.tax!==0)throw Error('股票總成本無效：'+item.id);r.costOnly=true;return r;}if(!r.stockCode||!Number.isInteger(r.quantity)||r.quantity<=0||!Number.isFinite(r.unitPrice)||r.unitPrice<=0||![r.fee,r.tax].every(v=>Number.isFinite(v)&&v>=0)||Math.abs(fRound(r.quantity*r.unitPrice+(action==='sell'?-r.fee-r.tax:r.fee))-amount)>0.011)throw Error('股票股數、單價或成本不符：'+item.id);
     }else{r.debtName=String(item.debtName||'').trim();r.debtKind=item.debtKind;if(!r.debtName||!['貸款','信用卡'].includes(r.debtKind))throw Error('欠款名稱或種類不完整：'+item.id);
       if(r.debtKind==='貸款'&&LOAN_CATEGORIES.includes(item.loanCategory||prior?.loanCategory))r.loanCategory=item.loanCategory||prior.loanCategory;
-      if(action==='debtOpen'&&r.debtKind==='信用卡'){const v=item.creditLimit;if(v!==undefined&&v!==''){r.creditLimit=Number(v);if(!Number.isSafeInteger(r.creditLimit)||r.creditLimit<0)throw Error('信用卡額度無效');}else if(prior?.creditLimit!=null)r.creditLimit=prior.creditLimit;}
+      if(['debtOpen','debtAdjust'].includes(action)&&r.debtKind==='信用卡'){const v=item.creditLimit;if(v!==undefined&&v!==''){r.creditLimit=Number(v);if(!Number.isSafeInteger(r.creditLimit)||r.creditLimit<0)throw Error('信用卡額度無效');}else if(prior?.creditLimit!=null)r.creditLimit=prior.creditLimit;}
       if(action==='cardSpend'){if(r.debtKind!=='信用卡'||method!=='信用卡'||!item.dailyMain||!item.dailySub||!item.dailyTarget||owner!==payer)throw Error('刷卡資料不完整：'+item.id);Object.assign(r,{dailyMain:item.dailyMain,dailySub:item.dailySub,dailyTarget:item.dailyTarget,dailyProject:item.dailyProject||'',dailyRepaid:item.dailyRepaid===true||item.dailyRepaid==='true'});}
     }
     return r;
@@ -593,7 +590,11 @@ function processAndRenderAll() {
     appData['小分類'] = rawManageList
         .filter(d => d.type === '小分類' && (!d.ledgerName || d.ledgerName === currentLedgerName()) && !(d.parentName === '結帳' && d.name === '結帳'))
         .map(d => (d.parentName === '結帳' ? { ...d, parentName: NON_EXPENSE_MAIN } : d));
-    appData['專案'] = rawManageList.filter(d => d.type === '專案'); 
+    appData['專案'] = rawManageList.filter(d => d.type === '專案');
+    if(currentLedgerName()==='日常帳本'){
+      appData['大分類'].push({id:'builtin_stock_main_checkout',name:'結帳',icon:'📝',builtin:true});
+      appData['小分類'].push({id:'builtin_stock_sub_checkout',name:'結帳',parentName:'結帳',icon:'📝',builtin:true});
+    } 
 
     // 統一建立內建大項目「*非支出*」及其 5 個小項目
     if (!appData['大分類'].find(c => c.name === NON_EXPENSE_MAIN)) {
@@ -614,7 +615,7 @@ function processAndRenderAll() {
 
     // 股票專用分類只在股票帳本加入；不寫入、不修改家庭分類。
     if (isFinanceLedger()) {
-        for (const [name,icon,subs] of (isStockLedger()?STOCK_CATEGORY_DEFS:[['貸款債務','🏦',['期初貸款','新增貸款','貸款還款','歷史貸款還款']],['信用卡債務','💳',['期初信用卡','新增信用卡欠款','信用卡還款','歷史信用卡還款','刷卡消費']]])) {
+        for (const [name,icon,subs] of (isStockLedger()?STOCK_CATEGORY_DEFS:[['貸款債務','🏦',['期初貸款','新增貸款','貸款還款','歷史貸款還款','校正']],['信用卡債務','💳',['期初信用卡','新增信用卡欠款','信用卡還款','歷史信用卡還款','刷卡消費','校正']]])) {
             if (!appData['大分類'].some(c=>c.name===name)) appData['大分類'].unshift({id:'builtin_stock_main_'+name,name,icon,builtin:true});
             for (const sub of subs) if (!appData['小分類'].some(c=>c.parentName===name&&c.name===sub)) appData['小分類'].push({id:'builtin_stock_sub_'+sub,name:sub,parentName:name,icon,builtin:true});
         }
@@ -653,6 +654,7 @@ function processAndRenderAll() {
             e.mainCategory = NON_EXPENSE_MAIN;
         }
 
+        if(e.ledgerName==='日常帳本' && e.type==='支出' && (e.mainCategory==='結帳'||(e.mainCategory===NON_EXPENSE_MAIN&&e.subCategory==='結帳'))){e.mainCategory='結帳';e.subCategory='結帳';}
         let rawTarget = e.targetUser || e.user || '';
         e.parsedTargets = rawTarget.split(',').map(x=>x.trim()).filter(x=>x);
         e.isShared = (!e.financeId || ['cardSpend','rentPay'].includes(e.financeAction)) && (e.parsedTargets.length > 1 || (e.parsedTargets.length === 1 && e.parsedTargets[0] !== e.user));
@@ -705,7 +707,7 @@ window.fetchData = async function(options = {}) {
     const localManageSync = Array.isArray(cachedManage) ? Number(localStorage.getItem(keys.manageSync) || 0) || 0 : 0;
     const localExpSync = Array.isArray(cachedExpenses) ? Number(localStorage.getItem(keys.expSync) || 0) || 0 : 0;
     const hasLocalCache = Array.isArray(cachedManage) && Array.isArray(cachedExpenses);
-    const upgradeKey = 'bk_sync_verified_migration_20261211_' + ledger;
+    const upgradeKey = 'bk_sync_verified_migration_20261211_' + ledger + '_v13_live';
     const force = options.force === true || localStorage.getItem(upgradeKey) !== '1';
     rawManageList = Array.isArray(cachedManage) ? cachedManage : [];
     rawExpensesList = Array.isArray(cachedExpenses) ? cachedExpenses.filter(e=>e && e.ledgerName===ledger) : [];
@@ -921,7 +923,7 @@ function getIcon(categoryName, type) {
 }
 
 function isCheckoutRecord(e) {
-    return String(e.mainCategory || '').includes('結帳') || String(e.subCategory || '').includes('結帳');
+    return !(e.type==='支出'&&e.mainCategory==='結帳'&&e.subCategory==='結帳') && (String(e.mainCategory || '').includes('結帳') || String(e.subCategory || '').includes('結帳'));
 }
 
 function isTransferRecord(e) {
@@ -1029,7 +1031,7 @@ function initUI() {
     if(chartShowCheckout) {
         chartShowCheckout.checked = localStorage.getItem('chartShowCheckout') === 'true';
         chartShowCheckout.addEventListener('change', function() {
-            localStorage.setItem('chartShowCheckout', this.checked);
+            document.getElementById('chartShowTransfer').checked=this.checked; localStorage.setItem('chartShowTransfer',this.checked); localStorage.setItem('chartShowCheckout', this.checked);
             window.renderChart();
         });
     }
@@ -1093,7 +1095,7 @@ function initUI() {
 
     if(compareShowCheckout) {
         compareShowCheckout.checked = localStorage.getItem('compareShowCheckout') === 'true';
-        compareShowCheckout.addEventListener('change', function() { localStorage.setItem('compareShowCheckout', this.checked); window.renderComparePage(); });
+        compareShowCheckout.addEventListener('change', function() { document.getElementById('compareShowTransfer').checked=this.checked; localStorage.setItem('compareShowTransfer',this.checked); localStorage.setItem('compareShowCheckout', this.checked); window.renderComparePage(); });
     }
     if(compareShowTransfer) {
         compareShowTransfer.checked = localStorage.getItem('compareShowTransfer') === 'true';
@@ -1822,7 +1824,7 @@ window.renderChart = function() {
     
     const showCheckout = document.getElementById('chartShowCheckout') ? document.getElementById('chartShowCheckout').checked : false;
     if (!showCheckout) {
-        filtered = filtered.filter(e => !isCheckoutRecord(e));
+        filtered = filtered.filter(e => e.mainCategory!==NON_EXPENSE_MAIN && !isCheckoutRecord(e));
     }
 
     const showTransfer = document.getElementById('chartShowTransfer') ? document.getElementById('chartShowTransfer').checked : false;
@@ -1909,7 +1911,7 @@ window.renderChart = function() {
         
         if (!groupMap[mainKey]) groupMap[mainKey] = { total: 0, subs: {} };
 
-        const isNonExpenseFlow = isTransferRecord(e) || isCheckoutRecord(e) || isCreditCardPayRecord(e) || isCashDepositRecord(e) || isCashWithdrawRecord(e);
+        const isNonExpenseFlow = e.mainCategory===NON_EXPENSE_MAIN || isTransferRecord(e) || isCheckoutRecord(e) || isCreditCardPayRecord(e) || isCashDepositRecord(e) || isCashWithdrawRecord(e);
 
         if (e.type === '支出') {
             if (!isNonExpenseFlow) totalExpense += effectiveAmt;
@@ -2016,7 +2018,7 @@ window.openChartDetail = function(label, source = "original") {
     
     const showCheckout = document.getElementById('chartShowCheckout') ? document.getElementById('chartShowCheckout').checked : false;
     if (!showCheckout) {
-        filtered = filtered.filter(e => !isCheckoutRecord(e));
+        filtered = filtered.filter(e => e.mainCategory!==NON_EXPENSE_MAIN && !isCheckoutRecord(e));
     }
 
     const showTransfer = document.getElementById('chartShowTransfer') ? document.getElementById('chartShowTransfer').checked : false;
@@ -2192,11 +2194,11 @@ window.renderComparePage = function() {
     let cardTitle = "";
     let datasets = [];
 
-    let expenses = validExpenseData.filter(e => e.type === '支出'); 
+    let expenses = validExpenseData.filter(e => e.type === '支出' && !isCreditCardPayRecord(e)); 
 
     const showCheckout = document.getElementById('compareShowCheckout') ? document.getElementById('compareShowCheckout').checked : false;
     if (!showCheckout) {
-        expenses = expenses.filter(e => !isCheckoutRecord(e));
+        expenses = expenses.filter(e => e.mainCategory!==NON_EXPENSE_MAIN && !isCheckoutRecord(e));
     }
     
     const showTransfer = document.getElementById('compareShowTransfer') ? document.getElementById('compareShowTransfer').checked : false;
@@ -2504,6 +2506,7 @@ window.quickAdd = async function(type) {
     const nowTs = getSyncTimestamp();
     const payload = { type: type, id: id, name: newName, parentName: parentName, icon: icon, color: color };
     if(isFinanceLedger() && ['大分類','小分類'].includes(type)) payload.ledgerName=currentLedgerName();
+    if(currentLedgerName()==='日常帳本'&&['大分類','小分類'].includes(type)) payload.flowType=fEl('expenseForm').querySelector('[name=type]').value==='income'?'收入':'支出';
 
     const btn = document.getElementById('submitBtn');
     const oldText = btn.innerText;
@@ -2515,6 +2518,7 @@ window.quickAdd = async function(type) {
             updateSyncMeta('manage', nowTs)
         ]);
         rawManageList.push(payload);
+        if(currentLedgerName()==='日常帳本'&&['大分類','小分類'].includes(type)){const t=fEl('expenseForm').querySelector('[name=type]').value==='income'?'收入':'支出';const cfg=DEMO_FLOW_CATS[t];if(type==='大分類')cfg[newName]=cfg[newName]||[];else{cfg[parentName]=cfg[parentName]||[];if(!cfg[parentName].includes(newName))cfg[parentName].push(newName);}}
         saveCurrentCache(document.getElementById('globalLedgerSelect').value);
         processAndRenderAll();
 
@@ -2638,7 +2642,7 @@ document.getElementById('expenseForm').onsubmit = async function(e) {
         const linked=financeRecordForExpense(docId);
         const cardMode=dailyCardMode();
         if(currentLedger==='日常帳本'&&data.operation==='add'&&data.type==='支出'&&data.mainCategory==='固定支出'&&data.subCategory==='房租'&&['現金','銀行'].includes(data.payMethod)){
-          const r={id:'fin_'+docId,type:FINANCE_TYPE,ledgerName:'日常帳本',action:'rentPay',owner:data.user,payer:data.user,method:data.payMethod,date:data.date,amount:data.amount,memo:data.content||'',dailyTarget:data.targetUser,dailyProject:data.project||'',dailyRepaid:data.isRepaid,createdAt:Date.now(),updatedAt:0,isDeleted:false};validateFund(r);await commitFinanceRecord(r);alert('房租已儲存，優先扣除同帳戶預留房租。');fEl('addModal').style.display='none';return;
+          const r={id:'fin_'+docId,type:FINANCE_TYPE,ledgerName:'日常帳本',action:'rentPay',owner:'老婆',payer:'老婆',method:data.payMethod,date:data.date,amount:data.amount,memo:data.content||'',dailyTarget:'老婆',dailyProject:data.project||'',dailyRepaid:data.isRepaid,createdAt:Date.now(),updatedAt:0,isDeleted:false};validateFund(r);await commitFinanceRecord(r);alert('房租已儲存，優先扣除同帳戶預留房租。');fEl('addModal').style.display='none';return;
         }
         if(currentLedger==='日常帳本'&&data.mainCategory===NON_EXPENSE_MAIN&&['存入存款','取出存款','預留房租','解除房租預留'].includes(data.subCategory))throw Error('請使用資金專用按鈕登記，才會同步金額。');
         if(currentLedger==='日常帳本'&&(cardMode||linked?.action==='cardSpend')){
@@ -3095,17 +3099,16 @@ function budgetLabel(total,limit,configured){
   if(!configured)return '<span class="budget-unset">未設定</span>';
   const pct=limit===0?(total>0?'—':'0%'):(Math.round(total/limit*1000)/10)+'%';
   const over=total>limit;
-  return `<span class="budget-pct ${over?'budget-over':''}">(${pct})</span><span class="budget-rem ${over?'budget-over':''}">${over?'超支':'剩餘'} ${budgetMoney(Math.abs(limit-total))}</span>`;
+  return `<span class="budget-pct ${over?'budget-over':''}">${pct}</span><span class="budget-rem ${over?'budget-over':''}"><span class="budget-rem-label">${over?'超支':'剩'}</span><strong>${budgetMoney(Math.abs(limit-total))}</strong></span>`;
 }
 function renderBudgetChart(){
   const {config,groups,month,rows}=budgetRows();
   const note=document.getElementById('budgetCycleText');
-  note.hidden=false;
-  note.textContent='週期｜'+groups.map(u=>{const [a,b]=cycleRange(month,config[u].startDay);return `${u}：${a.slice(5)}～${b.slice(5)}`;}).join(' ｜ ');
+  note.hidden=true;note.textContent='';
   const container=document.getElementById('customChartBars'), summary=document.getElementById('chartSummaryText');
   const total=[...rows.values()].reduce((s,r)=>s+r.total,0),limit=[...rows.values()].reduce((s,r)=>s+r.limit,0);
   const complete=groups.length>0&&[...rows.values()].some(r=>r.configured)&&[...rows.values()].every(r=>!r.missing&&r.configured);
-  summary.innerHTML=`<span>總支出 ${budgetMoney(total)}</span> ${budgetLabel(total,limit,complete)}`;
+  summary.innerHTML=`<span class="budget-summary-main">總支出 <b>${budgetMoney(total)}</b></span><span class="budget-summary-meta">${budgetLabel(total,limit,complete)}</span>`;
   const box=summary.closest('.chart-summary-box');box.style.background='#ffebee';box.style.borderColor='#ffcdd2';summary.style.color='#b71c1c';
   const max=Math.max(1,...[...rows.values()].map(r=>Math.abs(r.total)));
   const keys=[...rows.keys()].sort((a,b)=>rows.get(b).total-rows.get(a).total);
@@ -3133,7 +3136,7 @@ function refreshLedgerMode(){
   const tab=document.querySelector('[data-target="manage-content-budgets"]');
   if(fin && tab.classList.contains('active'))document.querySelector('[data-target="manage-content-ledgers"]').click();
   tab.hidden=fin;fEl('categoryPlanBtn').disabled=fin;
-  const titles=stock?{'page-funds':['💰','資金'],'page-finance-overview':['📈','持股'],'page-finance-extra':['💰','存款'],'page-home':['🧾','明細'],'page-finance-insights':['📊','損益']}:{'page-funds':['💰','資金'],'page-finance-overview':['🏦','貸款'],'page-finance-extra':['💳','信用卡'],'page-finance-insights':['🧾','還款']};
+  const titles=stock?{'page-funds':['💰','資金'],'page-finance-overview':['📈','持股'],'page-home':['🧾','明細'],'page-finance-extra':['💰','存款'],'page-finance-insights':['📊','損益']}:{'page-funds':['💰','資金'],'page-finance-overview':['🏦','貸款'],'page-finance-extra':['💳','信用卡'],'page-finance-insights':['🧾','還款']};
   const nav=document.querySelector('.bottom-nav');
   const items=[...nav.querySelectorAll('.nav-item')];
   for(const item of items){const t=item.dataset.target;item.hidden=fin?!titles[t]:t.startsWith('page-finance-');if(fin&&titles[t]){item.querySelector('.icon').textContent=titles[t][0];item.querySelector('span').textContent=titles[t][1];item.style.order=Object.keys(titles).indexOf(t);}else{item.style.order='';if(t==='page-home'){item.querySelector('.icon').textContent='📅';item.querySelector('span').textContent='明細';}}}
@@ -3252,16 +3255,17 @@ function financeTotals(records,strict=false){
       const k=stockKey(r);let x=stocks.get(k)||{owner:r.owner,code:r.stockCode,name:r.stockName,quantity:0,cost:0,realized:0,bought:0,sold:0};
       if(r.stockName)x.name=r.stockName;
       if(r.action==='sell'){
-        if(strict&&r.quantity>x.quantity)throw Error(`${r.owner} ${r.stockCode} 在 ${r.date} 賣出股數超過持股，請先補入期初持股／買進明細。`);
-        const cost=x.quantity>0?x.cost*r.quantity/x.quantity:0;x.quantity-=r.quantity;x.cost-=cost;x.realized+=r.amount-cost;x.sold+=r.amount;if(x.quantity===0)x.cost=0;
-      }else{x.quantity+=r.quantity;x.cost+=r.amount;if(r.action==='buy')x.bought+=r.amount;}
+        if(strict&&x.unknownCost>0)throw Error('此股票有未填股數的買進紀錄，請先補齊股數再賣出。');if(strict&&r.quantity>x.quantity)throw Error(`${r.owner} ${r.stockCode} 在 ${r.date} 賣出股數超過持股，請先補入期初持股／買進明細。`);
+        const cost=x.quantity>0?x.cost*r.quantity/x.quantity:0;x.quantity-=r.quantity;x.cost-=cost;x.realized+=r.amount-cost;x.sold+=r.amount;x.saleCount=(x.saleCount||0)+1;if(x.quantity===0)x.cost=0;
+      }else{x.quantity+=r.quantity;x.cost+=r.amount;if(r.costOnly||!r.quantity)x.unknownCost=(x.unknownCost||0)+r.amount;if(r.action==='buy')x.bought+=r.amount;}
       stocks.set(k,x);
     }else{
       const k=debtKey(r);let x=debts.get(k)||{owner:r.owner,kind:r.debtKind,name:r.debtName,original:0,paid:0,balance:0};
       if(r.debtKind==='貸款'){if(!x.loanCategory)x.loanCategory=inferLoanCategory(r.debtName);if(r.action==='debtOpen'&&LOAN_CATEGORIES.includes(r.loanCategory))x.loanCategory=r.loanCategory;else if(!x.loanCategoryExplicit&&LOAN_CATEGORIES.includes(r.loanCategory))x.loanCategory=r.loanCategory;if(r.action==='debtOpen'){x.openId=x.openId||r.id;if(LOAN_CATEGORIES.includes(r.loanCategory))x.loanCategoryExplicit=true;}}
       if(r.action==='debtOpen'&&r.debtKind==='信用卡'){if(strict&&x.openId&&x.openId!==r.id)throw Error('信用卡已登記期初欠款：'+r.debtName);x.openId=r.id;x.openDate=r.date;if(r.creditLimit!=null)x.limit=r.creditLimit;}
       if(strict&&r.debtKind==='信用卡'&&['cardSpend','repay'].includes(r.action)&&!x.openId)throw Error('刷卡日期早於信用卡期初登記：'+r.debtName);
-      if(r.action==='repay'){x.paid=fRound(x.paid+r.amount);x.balance=fRound(x.balance-r.amount);if(strict&&x.balance<0)throw Error(`${r.owner} ${r.debtName} 在 ${r.date} 還款金額超過剩餘欠款，請檢查期初欠款及還款金額。`);}
+      if(r.action==='debtAdjust'){if(r.debtKind==='信用卡'&&r.creditLimit!=null)x.limit=r.creditLimit;x.balance=fRound(x.balance+r.amount);if(strict&&x.balance<0)throw Error('校正後欠款不可為負數');}
+      else if(r.action==='repay'){x.paid=fRound(x.paid+r.amount);x.balance=fRound(x.balance-r.amount);if(strict&&x.balance<0)throw Error(`${r.owner} ${r.debtName} 在 ${r.date} 還款金額超過剩餘欠款，請檢查期初欠款及還款金額。`);}
       else{x.original=fRound(x.original+r.amount);x.balance=fRound(x.balance+r.amount);}
       debts.set(k,x);
     }
@@ -3278,7 +3282,7 @@ function financeViewExpense(r){
   if(LEGACY_FIN_ACTIONS.includes(r.action))return {...legacyDailyExpense(r),ledgerName:r.ledgerName,user:r.owner,targetUser:r.owner,mainCategory:r.ledgerName===STOCK_LEDGER?'股票交易':r.action==='legacyCardRepay'?'信用卡債務':'貸款債務',subCategory:FIN_ACTION_LABEL[r.action]};
   let mainCategory,subCategory,type;
   if(STOCK_ACTIONS.includes(r.action)){mainCategory='股票交易';subCategory=FIN_ACTION_LABEL[r.action];type=r.action==='sell'?'收入':'支出';}
-  else{mainCategory=r.debtKind==='信用卡'?'信用卡債務':'貸款債務';subCategory=r.action==='cardSpend'?'刷卡消費':r.action==='repay'?(r.debtKind==='信用卡'?'信用卡還款':'貸款還款'):r.action==='debtOpen'?(r.debtKind==='信用卡'?'期初信用卡':'期初貸款'):(r.debtKind==='信用卡'?'新增信用卡欠款':'新增貸款');type=r.action==='repay'?'支出':'收入';}
+  else{mainCategory=r.debtKind==='信用卡'?'信用卡債務':'貸款債務';subCategory=r.action==='debtAdjust'?'校正':r.action==='cardSpend'?'刷卡消費':r.action==='repay'?(r.debtKind==='信用卡'?'信用卡還款':'貸款還款'):r.action==='debtOpen'?(r.debtKind==='信用卡'?'期初信用卡':'期初貸款'):(r.debtKind==='信用卡'?'新增信用卡欠款':'新增貸款');type=r.action==='repay'?'支出':'收入';}
   return {...financeBaseExpense(r),user:r.owner,targetUser:r.owner,ledgerName:r.ledgerName,mainCategory,subCategory,type};
 }
 function financeDailyExpense(r){
@@ -3323,7 +3327,7 @@ function updateFinanceForm(){
   fEl('financeStockFields').hidden=!stock;fEl('financeDebtFields').hidden=stock;fEl('financeCashFields').hidden=!cash;fEl('financeTaxWrap').hidden=a!=='sell';fEl('financeDebtNameWrap').hidden=repay;fEl('financeDebtSelectWrap').hidden=!repay;
   fEl('financeLoanCategoryWrap').hidden=stock||repay||fVal('financeDebtKind')!=='貸款';
   const card=a==='debtOpen'&&fVal('financeDebtKind')==='信用卡';fEl('financeCreditLimitWrap').hidden=!card;fEl('financeAmount').min=card?'0':'0.01';fEl('financeAmountLabel').firstChild.textContent=card?'目前欠款':repay?'還款金額':'欠款金額';
-  fEl('financePayer').required=cash;fEl('financeMethod').required=cash;fEl('financeDebtSelect').required=repay;fEl('financeAmount').required=!stock;fEl('financeDebtName').required=!stock&&!repay;fEl('financeCode').required=stock;fEl('financeQty').required=stock;fEl('financePrice').required=stock;if(repay)fillFinanceDebts();financePreview();
+  fEl('financeOwnerLabel').textContent=repay?'還款人':stock?'持有人':'欠款人';fEl('financePayerWrap').hidden=!cash;fEl('financePayer').required=cash;fEl('financeMethod').required=cash;fEl('financeDebtSelect').required=repay;fEl('financeAmount').required=!stock;fEl('financeDebtName').required=!stock&&!repay;fEl('financeCode').required=stock;fEl('financeDebtKind').required=!stock;fEl('financeTotalCost').required=a==='buy'&&!fNum('financeQty')&&!fNum('financePrice');fEl('financeQty').required=stock&&a!=='buy';fEl('financePrice').required=stock&&a!=='buy';fEl('financeTotalWrap').hidden=a==='sell';if(repay)fillFinanceDebts();refreshSellHoldings();financePreview();
 }
 function financePreview(){
   const a=fVal('financeAction');let msg='';
@@ -3344,8 +3348,8 @@ function openFinanceForm(action='buy',record=null,prefill=null){
   fEl('financeTitle').textContent=record?'編輯連動交易':'新增連動交易';
   const owner=record?.owner||prefill?.owner||'';fillFinanceOptions('financeOwner',[['',''],...owners.map(v=>[v,v])],owner);fillFinanceOptions('financePayer',[['',''],...owners.filter(v=>v!=='共用').map(v=>[v,v])],record?.payer||prefill?.payer||owner);
   fEl('financeDate').max=formatDate(new Date());fEl('financeDate').value=record?.date||prefill?.date||selectedDateStr||formatDate(new Date());if(fVal('financeDate')>fEl('financeDate').max)fEl('financeDate').value=fEl('financeDate').max;
-  fEl('financeMethod').value=record?.method||prefill?.method||'';
-  fEl('financeCode').value=record?.stockCode||prefill?.stockCode||'';fEl('financeName').value=record?.stockName||prefill?.stockName||'';fEl('financeQty').value=record?.quantity||'';fEl('financePrice').value=record?.unitPrice??'';fEl('financeFee').value=record?.fee||0;fEl('financeTax').value=record?.tax||0;
+  fEl('financeMethod').value=record?.method||'銀行';
+  fEl('financeCode').value=record?.stockCode||prefill?.stockCode||'';fEl('financeName').value=record?.stockName||prefill?.stockName||'';fEl('financeQty').value=record?.quantity||'';fEl('financePrice').value=record?.unitPrice??'';fEl('financeFee').value=record?.fee||0;fEl('financeTax').value=record?.tax||0;fEl('financeTotalCost').value=record?.amount??'';refreshStockCodes();
   fEl('financeDebtKind').value=record?.debtKind||prefill?.debtKind||'貸款';fEl('financeDebtName').value=record?.debtName||prefill?.debtName||'';fEl('financeLoanCategory').value=record?.loanCategory||prefill?.loanCategory||'';fEl('financeAmount').value=record?.amount??prefill?.amount??'';fEl('financeCreditLimit').value=record?.creditLimit??'';fEl('financeMemo').value=record?.memo||'';
   updateFinanceForm();if(action==='repay'&&(record||prefill?.debtName))fillFinanceDebts(debtKey(record||prefill));financePreview();fEl('financeModal').style.display='flex';
 }
@@ -3356,7 +3360,7 @@ function financeFormRecord(){
   if(!owner||!financeOwners().includes(owner)||!date||date>formatDate(new Date()))throw Error('請選擇持有人與有效日期。');
   const r={id,type:FINANCE_TYPE,ledgerName:stock?STOCK_LEDGER:LOAN_LEDGER,action,owner,date,payer:cash?fVal('financePayer'):owner,method:cash?fVal('financeMethod'):'銀行',memo:fVal('financeMemo').trim(),createdAt:financeEdit?.createdAt??Date.now(),isDeleted:false};
   if(cash&&(!r.payer||r.payer==='共用'||!['銀行','現金'].includes(r.method)))throw Error('請選擇實際付款／收款人。');
-  if(stock){r.stockCode=fVal('financeCode').trim().toUpperCase();r.stockName=fVal('financeName').trim();r.quantity=fNum('financeQty');r.unitPrice=fNum('financePrice');r.fee=fNum('financeFee');r.tax=action==='sell'?fNum('financeTax'):0;if(!r.stockCode||!Number.isInteger(r.quantity)||r.quantity<=0||!Number.isFinite(r.unitPrice)||r.unitPrice<=0||r.fee<0||r.tax<0||![r.fee,r.tax].every(Number.isFinite))throw Error('請填入股票代號、正確股數、成交價格及費用。');r.amount=fRound(r.quantity*r.unitPrice+(action==='sell'?-r.fee-r.tax:r.fee));if(!Number.isFinite(r.amount)||r.amount<=0)throw Error('交易淨額必須大於 0。');}
+  if(stock){r.stockCode=fVal('financeCode').trim().toUpperCase();if(action==='sell'){const max=sellLimits().get(r.stockCode)?.max||0;if(fNum('financeQty')>max||max<1)throw Error('賣出股數不得超過可賣股數 '+max+' 股。');}r.stockName=fVal('financeName').trim();r.quantity=fNum('financeQty');r.unitPrice=fNum('financePrice');r.fee=fNum('financeFee');r.tax=action==='sell'?fNum('financeTax'):0;if(action==='buy'&&!r.quantity&&!r.unitPrice&&fNum('financeTotalCost')>0){if(!r.stockCode||r.fee<0||r.fee>fNum('financeTotalCost'))throw Error('請填入股票代號及有效總成本。');r.quantity=0;r.unitPrice=0;r.amount=fRound(fNum('financeTotalCost'));r.costOnly=true;return r;}if(!r.stockCode||!Number.isInteger(r.quantity)||r.quantity<=0||!Number.isFinite(r.unitPrice)||r.unitPrice<=0||r.fee<0||r.tax<0||![r.fee,r.tax].every(Number.isFinite))throw Error('請填入股票代號、正確股數、成交價格及費用。');r.amount=fRound(r.quantity*r.unitPrice+(action==='sell'?-r.fee-r.tax:r.fee));if(!Number.isFinite(r.amount)||r.amount<=0)throw Error('交易淨額必須大於 0。');}
   else{r.debtKind=fVal('financeDebtKind');r.debtName=fVal('financeDebtName').trim();r.amount=fRound(fNum('financeAmount'));if(action==='repay'){const key=fVal('financeDebtSelect');if(!key)throw Error('請先在貸款帳本登記欠款，再選擇還款對象。');const [u,k,n]=JSON.parse(key);if(u!==owner||k!==r.debtKind)throw Error('欠款人或種類不一致。');r.debtName=n;}if(r.debtKind==='貸款'&&action!=='repay'){const category=fVal('financeLoanCategory');if(LOAN_CATEGORIES.includes(category))r.loanCategory=category;}if(!r.debtName||!Number.isFinite(r.amount)||(r.amount<0||r.amount===0&&!(action==='debtOpen'&&r.debtKind==='信用卡')))throw Error('請輸入欠款名稱與正確金額。');if(action==='debtOpen'&&r.debtKind==='信用卡'&&fVal('financeCreditLimit')!==''){r.creditLimit=fNum('financeCreditLimit');if(!Number.isSafeInteger(r.creditLimit)||r.creditLimit<0)throw Error('請輸入非負整數信用額度。');}}
   return r;
 }
@@ -3382,32 +3386,30 @@ function renderFinancePanel(){
   (cardPage?fEl('financeExtraMount'):fEl('page-finance-overview')).append(el);el.hidden=false;
   const {stocks,debts}=financeTotals(financeRecords()),sum=(arr,key)=>arr.reduce((a,b)=>a+b[key],0);let html='';
   if(isStockLedger()){
-    const rows=[...stocks.values()].filter(x=>x.quantity>0);
+    const rows=[...stocks.values()].filter(x=>x.quantity>0||x.cost>0);
     const owners=[...new Set([...financeOwners().filter(x=>x!=='共用'),...rows.map(x=>x.owner)])].sort((a,b)=>{const rank=x=>x==='老公'?0:x==='老婆'?1:2;return rank(a)-rank(b);});
-    html=`<div class="section-header"><span>持股</span></div>`+owners.map(owner=>{const own=rows.filter(x=>x.owner===owner);return `<section class="credit-owner"><div class="credit-owner-head"><strong>${fText(owner)}</strong><strong>${fMoney(sum(own,'cost'))}</strong></div>${own.map(x=>`<div class="finance-account credit-account"><div class="finance-account-top"><strong>${fText(x.code)} ${fText(x.name)}</strong><strong>${fMoney(x.cost)}</strong></div><div class="stock-profit-values"><span>股數 ${x.quantity.toLocaleString()} 股</span><span>均價 ${x.quantity?fMoney(x.cost/x.quantity):fMoney(0)}</span></div></div>`).join('')||'<div class="empty-state">$0</div>'}</section>`;}).join('');el.innerHTML=html;return;
-  }else if(cardPage){
-    const rows=[...debts.values()].filter(x=>x.kind==='信用卡');
-    const owners=[...new Set([...financeOwners().filter(x=>x!=='共用'),...rows.map(x=>x.owner)])].sort((a,b)=>{const rank=x=>x==='老婆'?0:x==='老公'?1:2;return rank(a)-rank(b);});
-    const known=rows.filter(x=>x.limit!=null), complete=rows.length>0&&known.length===rows.length;
-    const amount=(n)=>fMoney(n);
-    html=`<div class="section-header"><span>信用卡</span></div><div class="finance-summary compact-card-summary"><div>總額度<strong>${amount(sum(known,'limit'))}</strong></div><div>總欠款<strong>${amount(sum(rows,'balance'))}</strong></div><div>總可用<strong>${amount(sum(known,'limit')-sum(known,'balance'))}</strong></div></div>`+owners.map((owner,i)=>`<section class="credit-owner"><div class="credit-owner-head"><strong>${fText(owner)}</strong><button type="button" class="finance-small-btn" data-card-owner="${i}">新增</button></div>${rows.map((x,j)=>x.owner!==owner?'':`<div class="finance-account credit-account"><div class="finance-account-top"><strong>${fText(x.name.replace(/信用卡$/,'').trim()||x.name)}</strong><div class="compact-actions">${x.openId?`<button type="button" class="finance-small-btn" data-card-edit="${j}">編輯</button>`:''}<button type="button" class="finance-small-btn" data-card-row="${j}" data-card-action="repay">還款</button><button type="button" class="finance-small-btn" data-card-row="${j}" data-card-action="debtAdd">增欠</button></div></div><div class="credit-amounts"><div>額度<strong>${amount(x.limit??0)}</strong></div><div>欠款<strong>${amount(x.balance)}</strong></div><div>可用<strong>${amount(x.limit==null?0:x.limit-x.balance)}</strong></div></div></div>`).join('')}${rows.some(x=>x.owner===owner)?'':'<div class="empty-state">$0</div>'}</section>`).join('');
-    el.innerHTML=html;
-    el.querySelectorAll('[data-card-owner]').forEach(b=>b.onclick=()=>openFinanceForm('debtOpen',null,{owner:owners[Number(b.dataset.cardOwner)],debtKind:'信用卡'}));
-    el.querySelectorAll('[data-card-edit]').forEach(b=>b.onclick=()=>window.editCreditOpening(rows[Number(b.dataset.cardEdit)].openId));
-    el.querySelectorAll('[data-card-row]').forEach(b=>b.onclick=()=>{const x=rows[Number(b.dataset.cardRow)];openFinanceForm(b.dataset.cardAction,null,{owner:x.owner,debtKind:'信用卡',debtName:x.name});});
-    return;
+    html=owners.map(owner=>{const own=rows.filter(x=>x.owner===owner).sort((a,b)=>b.cost-a.cost||a.code.localeCompare(b.code));return `<section class="portfolio-owner"><div class="portfolio-head"><span>${fText(owner)}</span><strong>${fMoney(sum(own,'cost'))}</strong></div><div class="portfolio-list">${own.map(x=>`<article class="portfolio-item"><div class="portfolio-name"><span class="portfolio-code">${fText(x.code)}</span>${fText(x.name)}</div>${portfolioMetrics([['股數',x.quantity.toLocaleString('zh-TW')+' 股'],['均價',x.quantity&&!x.unknownCost?'$'+(x.cost/x.quantity).toLocaleString('zh-TW',{minimumFractionDigits:2,maximumFractionDigits:2}):'—'],['總價',fMoney(x.cost)]])}</article>`).join('')||'<div class="portfolio-empty">$0</div>'}</div></section>`;}).join('');el.innerHTML=html;return;
   }else{
-    const rows=[...debts.values()].filter(x=>x.kind==='貸款');
+    const kind=cardPage?'信用卡':'貸款',prefix=cardPage?'card':'loan';
+    const rows=[...debts.values()].filter(x=>x.kind===kind);
     const owners=[...new Set([...financeOwners().filter(x=>x!=='共用'),...rows.map(x=>x.owner)])].sort((a,b)=>{const rank=x=>x==='老婆'?0:x==='老公'?1:2;return rank(a)-rank(b);});
-    html=`<div class="section-header"><span>貸款</span><strong>未還 ${fMoney(sum(rows,'balance'))}</strong></div>`+owners.map((owner,i)=>`<section class="credit-owner"><div class="credit-owner-head"><strong>${fText(owner)}　${fMoney(sum(rows.filter(x=>x.owner===owner),'balance'))}</strong><button type="button" class="finance-small-btn" data-loan-owner="${i}">新增</button></div>${rows.map((x,j)=>x.owner!==owner?'':`<div class="finance-account credit-account"><div class="finance-account-top loan-account-top"><strong>${fText(x.name)}</strong><strong class="loan-balance">${fMoney(x.balance)}</strong></div><div class="compact-actions loan-actions">${x.openId?`<button type="button" class="finance-small-btn" data-loan-edit="${j}">編輯</button>`:''}<button type="button" class="finance-small-btn" data-loan-row="${j}" data-loan-action="repay">還款</button><button type="button" class="finance-small-btn" data-loan-row="${j}" data-loan-action="debtAdd">增欠</button></div></div>`).join('')}${rows.some(x=>x.owner===owner)?'':'<div class="empty-state">$0</div>'}</section>`).join('');
+    const metrics=(items)=>`<div class="debt-metrics${items.length===1?' debt-metrics-single':''}">${portfolioMetrics(items)}</div>`;
+    const cardMetrics=(items,total=false)=>{
+      const known=items.filter(x=>x.limit!=null);
+      return metrics([[total?'總額度':'額度',fMoney(sum(known,'limit'))],[total?'總欠款':'欠款',fMoney(sum(items,'balance')),'#ad2455'],[total?'總可用':'可用',fMoney(sum(known,'limit')-sum(known,'balance')),'#333']]);
+    };
+    const renderItem=x=>`<article class="portfolio-item debt-item"><div class="debt-item-top"><div class="portfolio-name debt-name">${cardPage?'':`<span class="portfolio-code">${fText(x.loanCategory||inferLoanCategory(x.name))}</span>`}<span>${fText(cardPage?(x.name.replace(/信用卡$/,'').trim()||x.name):x.name)}</span></div><div class="compact-actions debt-actions"><button type="button" class="finance-small-btn" data-${prefix}-adjust="${x.j}">校正</button></div></div>${cardPage?cardMetrics([x]):metrics([['未還款',fMoney(x.balance),'#ad2455']])}</article>`;
+    html=(cardPage?`<section class="portfolio-owner portfolio-debt debt-summary"><div class="portfolio-head"><span>信用卡</span></div><div class="portfolio-list">${cardMetrics(rows,true)}</div></section>`:'')+owners.map((owner,i)=>{
+      const own=rows.map((x,j)=>({...x,j})).filter(x=>x.owner===owner).sort((a,b)=>b.balance-a.balance||a.name.localeCompare(b.name));
+      return `<section class="portfolio-owner portfolio-debt ${cardPage?'portfolio-credit':'portfolio-loan'}"><div class="portfolio-head"><span>${fText(owner)}</span><div class="loan-head-right"><strong>${fMoney(sum(own,'balance'))}</strong><button type="button" class="finance-small-btn" data-${prefix}-owner="${i}">新增</button></div></div><div class="portfolio-list">${own.map(renderItem).join('')||'<div class="portfolio-empty">$0</div>'}</div></section>`;
+    }).join('');
     el.innerHTML=html;
-    el.querySelectorAll('[data-loan-owner]').forEach(b=>b.onclick=()=>openFinanceForm('debtOpen',null,{owner:owners[Number(b.dataset.loanOwner)],debtKind:'貸款'}));
-    el.querySelectorAll('[data-loan-edit]').forEach(b=>b.onclick=()=>window.editCreditOpening(rows[Number(b.dataset.loanEdit)].openId));
-    el.querySelectorAll('[data-loan-row]').forEach(b=>b.onclick=()=>{const x=rows[Number(b.dataset.loanRow)];openFinanceForm(b.dataset.loanAction,null,{owner:x.owner,debtKind:'貸款',debtName:x.name});});
+    el.querySelectorAll(`[data-${prefix}-owner]`).forEach(b=>b.onclick=()=>openFinanceForm('debtOpen',null,{owner:owners[Number(b.getAttribute(`data-${prefix}-owner`))],debtKind:kind}));
+    el.querySelectorAll(`[data-${prefix}-adjust]`).forEach(b=>b.onclick=()=>openDebtCorrection(rows[Number(b.getAttribute(`data-${prefix}-adjust`))]));
     return;
   }
-  el.querySelectorAll('[data-action]:not([data-stock]):not([data-debt])').forEach(b=>b.onclick=()=>openFinanceForm(b.dataset.action,null,isStockLedger()?null:{debtKind:cardPage?'信用卡':'貸款'}));
 }
+
 function initFinanceUI(){
   fEl('financeAction').onchange=updateFinanceForm;fEl('financeOwner').onchange=()=>{if(!fVal('financePayer')&&financeOwners().includes(fVal('financeOwner'))&&fVal('financeOwner')!=='共用')fEl('financePayer').value=fVal('financeOwner');updateFinanceForm();};fEl('financeDebtKind').onchange=updateFinanceForm;fEl('financeForm').addEventListener('input',financePreview);fEl('financeForm').onsubmit=lockLedgerWrite(saveFinanceForm);
   fEl('expenseForm').addEventListener('change',e=>{if(['payMethod','mainCategory','subCategory','user','targetUser'].includes(e.target.id)||e.target.name==='type')refreshDailyCardSelect();});
@@ -3426,10 +3428,17 @@ function fundKey(owner,method){return JSON.stringify([owner,method]);}
 function validateFund(r){if(!FUND_ACTIONS.includes(r.action)||!financeOwners().includes(r.owner)||r.owner==='共用'||(!financeOwners().includes(r.payer)||r.payer==='共用'||(!r.action.startsWith('save')&&r.payer!==r.owner))||!['銀行','現金'].includes(r.method)||!Number.isFinite(r.amount)||r.amount<=0||!/^\d{4}-\d{2}-\d{2}$/.test(r.date)||r.date>formatDate(new Date()))throw Error('請選擇有效資金所有人、帳戶、日期及正數金額。');}
 function fundTotals(records,strict=false){const map=new Map();for(const r of [...records].filter(x=>FUND_ACTIONS.includes(x.action)).sort(financeSort)){const key=fundKey(r.owner,r.method),x=map.get(key)||{owner:r.owner,method:r.method,savings:0,rent:0};if(r.action==='saveDeposit')x.savings=fRound(x.savings+r.amount);else if(r.action==='saveWithdraw')x.savings=fRound(x.savings-r.amount);else if(r.action==='rentReserve')x.rent=fRound(x.rent+r.amount);else if(r.action==='rentRelease')x.rent=fRound(x.rent-r.amount);else if(r.action==='rentPay')x.rent=fRound(Math.max(0,x.rent-r.amount));if(strict&&(x.savings<0||x.rent<0))throw Error(`${r.owner} ${r.method} ${r.date}：取出或解除金額超過專款餘額，請先核對後續紀錄。`);map.set(key,x);}return map;}
 let fundEdit=null;
-function openFundForm(action,record=null,prefill=null){if(isSyncing||pendingLedgerWrites)return alert('資料同步中，請稍後操作。');const owners=financeOwners().filter(x=>x!=='共用');if(!owners.length)return alert('請先新增使用者。');fundEdit=record;const allowed=record?[record.action]:isStockLedger()?['saveWithdraw']:action==='rentRelease'?['rentRelease']:FUND_ACTIONS.filter(a=>a!=='rentRelease');fillFinanceOptions('fundAction',allowed.map(a=>[a,FIN_ACTION_LABEL[a]]),action);fEl('fundAction').disabled=!!record;const owner=record?.owner||prefill?.owner||prefill?.payer||'';fillFinanceOptions('fundOwner',[['',''],...owners.map(x=>[x,x])],owner);fillFinanceOptions('fundPayer',[['',''],...owners.map(x=>[x,x])],record?.payer||prefill?.payer||owner);const targets=financeOwners().map(x=>[x,x]);if(record?.dailyTarget&&!targets.some(x=>x[0]===record.dailyTarget))targets.push([record.dailyTarget,record.dailyTarget]);fillFinanceOptions('fundTarget',targets,record?.dailyTarget||prefill?.owner||owner);fEl('fundMethod').value=record?.method||prefill?.method||'';fEl('fundDate').max=formatDate(new Date());fEl('fundDate').value=record?.date||prefill?.date||formatDate(new Date());fEl('fundAmount').value=record?.amount??'';fEl('fundMemo').value=record?.memo||'';fEl('fundTitle').textContent=record?'編輯資金紀錄':'新增資金紀錄';refreshFundPreview();fEl('fundModal').style.display='flex';}
-function refreshFundPreview(){const a=fVal('fundAction'),owner=fVal('fundOwner'),method=fVal('fundMethod'),amount=fNum('fundAmount'),x=fundTotals(financeRecords().filter(r=>r.id!==fundEdit?.id)).get(fundKey(owner,method))||{savings:0,rent:0};fEl('fundTargetWrap').hidden=a!=='rentPay';fEl('fundPayerWrap').hidden=!a.startsWith('save');fEl('fundPayer').required=a.startsWith('save');fEl('fundPayerLabel').textContent=a==='saveWithdraw'?'收款人':'付款人';let text=a==='saveDeposit'?'存款增加、日常可用資金減少，不計入消費。':a==='saveWithdraw'?'存款減少、日常可用資金增加，不計入收入。':a==='rentReserve'?'鎖住房租，不計入消費、不增加存款。':a==='rentRelease'?'解除保留，回到日常可用資金，不計入收入。':`實際租金計入固定支出；依交易日期優先使用預留，剩餘預留不自動解除。`;fEl('fundPreview').textContent=a.startsWith('save')?`存款 ${fMoney(x.savings)}`:`預留 ${fMoney(x.rent)}`;}
+function openFundForm(action,record=null,prefill=null){if(isSyncing||pendingLedgerWrites)return alert('資料同步中，請稍後操作。');const owners=financeOwners().filter(x=>x!=='共用');if(!owners.length)return alert('請先新增使用者。');fundEdit=record;const allowed=record?[record.action]:isStockLedger()?['saveWithdraw']:action==='rentRelease'?['rentRelease']:FUND_ACTIONS.filter(a=>a!=='rentRelease');fillFinanceOptions('fundAction',allowed.map(a=>[a,FIN_ACTION_LABEL[a]]),action);fEl('fundAction').disabled=!!record;const owner=record?.owner||(action.startsWith('rent')?'老婆':prefill?.owner||prefill?.payer||'');fillFinanceOptions('fundOwner',[['',''],...owners.map(x=>[x,x])],owner);fillFinanceOptions('fundPayer',[['',''],...owners.map(x=>[x,x])],record?.payer||prefill?.payer||owner);const targets=financeOwners().map(x=>[x,x]);if(record?.dailyTarget&&!targets.some(x=>x[0]===record.dailyTarget))targets.push([record.dailyTarget,record.dailyTarget]);fillFinanceOptions('fundTarget',targets,record?.dailyTarget||prefill?.owner||owner);fEl('fundMethod').value=record?.method||(action==='rentReserve'||action==='rentPay'?'現金':prefill?.method||'');fEl('fundOwner').disabled=!record&&action.startsWith('rent');fEl('fundDate').max=formatDate(new Date());fEl('fundDate').value=record?.date||prefill?.date||formatDate(new Date());fEl('fundAmount').value=record?.amount??'';fEl('fundMemo').value=record?.memo||'';fEl('fundTitle').textContent=record?'編輯資金紀錄':'新增資金紀錄';refreshFundPreview();fEl('fundModal').style.display='flex';}
+function refreshFundPreview(){const a=fVal('fundAction'),owner=fVal('fundOwner'),method=fVal('fundMethod'),amount=fNum('fundAmount'),x=fundTotals(financeRecords().filter(r=>r.id!==fundEdit?.id)).get(fundKey(owner,method))||{savings:0,rent:0};fEl('fundTargetWrap').hidden=a!=='rentPay';fEl('fundPayerWrap').hidden=!a.startsWith('save');fEl('fundPayer').required=a.startsWith('save');fEl('fundPayerLabel').textContent=a==='saveWithdraw'?'收款人':'付款人';const saving=a.startsWith('save'),ow=fEl('fundOwnerWrap'),pw=fEl('fundPayerWrap');fEl('fundOwnerLabel').textContent=a==='saveWithdraw'?'付款人':'收款人';ow.parentElement.hidden=!saving;ow.hidden=!saving;if(saving){if(a==='saveDeposit'&&ow.previousElementSibling!==pw)ow.parentElement.insertBefore(pw,ow);if(a==='saveWithdraw'&&pw.previousElementSibling!==ow)ow.parentElement.insertBefore(ow,pw);}else if(!fundEdit)fEl('fundOwner').value='老婆';let text=a==='saveDeposit'?'存款增加、日常可用資金減少，不計入消費。':a==='saveWithdraw'?'存款減少、日常可用資金增加，不計入收入。':a==='rentReserve'?'鎖住房租，不計入消費、不增加存款。':a==='rentRelease'?'解除保留，回到日常可用資金，不計入收入。':`實際租金計入固定支出；依交易日期優先使用預留，剩餘預留不自動解除。`;fEl('fundPreview').textContent=a.startsWith('save')?`存款 ${fMoney(x.savings)}`:`預留 ${fMoney(x.rent)}`;}
 async function saveFund(e){e.preventDefault();const btn=fEl('fundSave');if(btn.disabled)return;btn.disabled=true;try{const action=fVal('fundAction'),owner=fVal('fundOwner'),method=fVal('fundMethod'),amount=fNum('fundAmount'),date=fVal('fundDate'),r={id:fundEdit?.id||'fin_'+(globalThis.crypto?.randomUUID?.()||Date.now()+'_'+Math.random().toString(36).slice(2)),type:FINANCE_TYPE,ledgerName:fundLedger(action),action,owner,payer:action.startsWith('save')?fVal('fundPayer'):owner,method,amount,date,memo:fVal('fundMemo'),dailyTarget:action==='rentPay'?fVal('fundTarget'):owner,dailyProject:fundEdit?.dailyProject||'',dailyRepaid:!!fundEdit?.dailyRepaid,createdAt:fundEdit?.createdAt??Date.now(),updatedAt:fundEdit?.updatedAt||0,isDeleted:false};validateFund(r);if(currentLedgerName()==='日常帳本'&&['saveDeposit','rentReserve'].includes(action)){const b=window.getUserBalance(r.payer);const old=fundEdit?.payer===r.payer&&fundEdit?.method===method&&fundEdit?.action===action?fundEdit.amount:0;if(amount>b[method==='銀行'?'bank':'cash']+old)throw Error('預留／存入金額超過目前日常可用資金，請核對帳戶。');}financeEdit=fundEdit;try{await commitFinanceRecord(r);}finally{financeEdit=null;}fEl('fundModal').style.display='none';fundEdit=null;alert('資金紀錄已同步。');}catch(err){alert('無法儲存：'+err.message);}finally{btn.disabled=false;}}
-function renderFundPanel(){const el=fEl('fundPanel'),daily=currentLedgerName()==='日常帳本',stock=isStockLedger();el.hidden=!stock;const rent=fEl('dailyRentSnapshot');rent.hidden=true;if(daily){const rows=[...fundTotals(financeRecords()).values()].filter(x=>x.rent!==0);rent.textContent='目前房租預留：'+(rows.map(x=>`${x.owner} ${x.method} ${fMoney(x.rent)}`).join('｜')||fMoney(0));}if(el.hidden)return;const rows=[...fundTotals(financeRecords()).values()],key=stock?'savings':'rent',total=rows.reduce((s,x)=>s+x[key],0);const visible=rows.filter(x=>x[key]!==0);const actions=stock?['saveWithdraw']:['saveDeposit','saveWithdraw','rentReserve','rentRelease','rentPay'];el.innerHTML=`<div class="section-header"><span>${stock?'💰 不可動用存款':'🏠 房租預留'}</span><strong>${fMoney(total)}</strong></div><div class="finance-actions">${actions.map(a=>`<button type="button" data-fund="${a}">${({saveDeposit:'存入',saveWithdraw:'取出',rentReserve:'留房租',rentRelease:'解預留',rentPay:'繳房租'})[a]||FIN_ACTION_LABEL[a]}</button>`).join('')}</div>${visible.map(x=>`<div class="finance-account"><div class="finance-account-top"><span>${fText(x.owner)} · ${fText(x.method)}</span><strong>${fMoney(x[key])}</strong></div></div>`).join('')||'<div class="empty-state">$0</div>'}`;el.querySelectorAll('[data-fund]').forEach(b=>b.onclick=()=>openFundForm(b.dataset.fund));}
+function renderFundPanel(){
+ const el=fEl('fundPanel'),stock=isStockLedger();el.hidden=!stock;fEl('dailyRentSnapshot').hidden=true;if(!stock)return;
+ const rows=[...fundTotals(financeRecords()).values()];const owners=[...new Set([...financeOwners().filter(x=>x!=='共用'),...rows.map(x=>x.owner)])];
+ const amount=(owner,method)=>rows.filter(x=>(owner===null||x.owner===owner)&&x.method===method).reduce((a,x)=>a+x.savings,0);
+ const card=(owner)=>{const cash=amount(owner,'現金'),bank=amount(owner,'銀行');return `<section class="portfolio-owner"><div class="portfolio-head"><span>${fText(owner??'所有人總共')}</span><strong>${fMoney(cash+bank)}</strong></div><div class="portfolio-list">${portfolioMetrics([['銀行',fMoney(bank)],['現金',fMoney(cash)]])}</div></section>`;};
+ el.innerHTML=`<div class="section-header"><span>不可動用存款</span><button type="button" class="finance-small-btn" data-fund="saveWithdraw">取出存款</button></div>${card(null)}${owners.map(card).join('')}`;
+ el.querySelector('[data-fund]').onclick=()=>openFundForm('saveWithdraw');
+}
 fEl('fundOwner').addEventListener('change',()=>{if(!fVal('fundPayer'))fEl('fundPayer').value=fVal('fundOwner');});
 fEl('fundForm').addEventListener('input',refreshFundPreview);fEl('fundForm').addEventListener('change',refreshFundPreview);fEl('fundForm').onsubmit=lockLedgerWrite(saveFund);
 
@@ -3442,7 +3451,7 @@ function renderStockHistory(){
   fEl('dailyDetailTitle').textContent='交易明細';
   list.innerHTML=rows.map((e,i)=>{
     const r=records.get(String(e.financeId||e.id)),action=r?.action||e.financeAction||'',owner=r?.owner||e.targetUser||e.user||'',code=r?.stockCode||e.stockCode||'',name=r?.stockName||e.stockName||'';
-    const label=({buy:'買進',sell:'賣出',stockOpen:'期初',saveDeposit:'存入',saveWithdraw:'取出',legacyStockOut:'股票支出',legacyStockIn:'股票收入'})[action]||e.subCategory||'明細';
+    const label=({buy:'買進',sell:'賣出',stockOpen:'期初',saveDeposit:'存入存款',saveWithdraw:'取出存款',legacyStockOut:'股票支出',legacyStockIn:'股票收入'})[action]||e.subCategory||'明細';
     const title=[code,name].filter(Boolean).join(' ')||label;
     const qty=Number(r?.quantity||e.quantity||0),amount=Number(e.amount)||0,editable=!LEGACY_FIN_ACTIONS.includes(action);
     const amtColor=action==='stockOpen'?'#555':e.type==='收入'?'#00865a':'#d32f2f';
@@ -3452,17 +3461,19 @@ function renderStockHistory(){
   list.querySelectorAll('[data-stock-edit]').forEach(b=>b.onclick=()=>window.editExpense(rows[Number(b.dataset.stockEdit)].id));
   list.querySelectorAll('[data-stock-delete]').forEach(b=>b.onclick=()=>window.deleteExpense(rows[Number(b.dataset.stockDelete)].id));
 }
+function portfolioMetrics(items){return `<div class="portfolio-metrics">${items.map(([label,value,color])=>`<div><span>${label}</span><strong${color?' style="color:'+color+'"':''}>${value}</strong></div>`).join('')}</div>`;}
 function stockProfitGroups(stocks,owners){
   const rows=[...stocks.values()];
   const names=[...new Set([...owners.filter(x=>x!=='共用'),...rows.map(x=>x.owner)])].sort((a,b)=>{const rank=x=>x==='老公'?0:x==='老婆'?1:2;return rank(a)-rank(b);});
-  return names.map(owner=>({owner,rows:rows.filter(x=>x.owner===owner),total:rows.filter(x=>x.owner===owner).reduce((sum,x)=>sum+x.realized,0)}));
+  return names.map(owner=>{const own=rows.filter(x=>x.owner===owner&&(x.saleCount>0||x.quantity>0||x.cost>0)).sort((a,b)=>b.sold-a.sold||b.cost-a.cost||a.code.localeCompare(b.code));return {owner,rows:own,total:own.reduce((sum,x)=>sum+x.realized,0),sold:own.reduce((sum,x)=>sum+x.sold,0)};});
 }
+function portfolioProfitMetrics(profit,sold){const cost=sold-profit,color=n=>n<0?'#00865a':n>0?'#d32f2f':'#555',signed=(n,v)=>(n>0?'+':'')+v;return portfolioMetrics([['賣出損益',signed(profit,fMoney(profit)),color(profit)],['報酬率',cost>0?signed(profit,(profit/cost*100).toFixed(2)+'%'):'0%',color(profit)],['賣出金額',fMoney(sold)]]);}
 function renderFinanceInsights(){
   const el=fEl('financeInsights');if(!isFinanceLedger())return;
   const rec=financeRecords(),{stocks,debts}=financeTotals(rec);
   if(isStockLedger()){
-    const groups=stockProfitGroups(stocks,financeOwners()),color=n=>n<0?'#00865a':n>0?'#d32f2f':'#555';
-    el.innerHTML=`<h3 class="section-title">已實現損益</h3>`+groups.map(g=>`<section class="credit-owner stock-profit-owner"><div class="credit-owner-head"><strong>${fText(g.owner)}</strong><strong style="color:${color(g.total)}">${fMoney(g.total)}</strong></div>${g.rows.map(x=>`<div class="finance-account credit-account"><div class="finance-account-top"><span>${fText(x.code)} ${fText(x.name)}</span><strong style="color:${color(x.realized)}">${fMoney(x.realized)}</strong></div><div class="stock-profit-values"><span>賣出 ${fMoney(x.sold)}</span><span>持有 ${fMoney(x.cost)}</span></div></div>`).join('')||'<div class="empty-state">$0</div>'}</section>`).join('');
+    const groups=stockProfitGroups(stocks,financeOwners());
+    el.innerHTML=groups.map(g=>`<section class="portfolio-owner portfolio-profit"><div class="portfolio-head"><span>${fText(g.owner)}</span></div><div class="portfolio-group-metrics">${portfolioProfitMetrics(g.total,g.sold)}</div><div class="portfolio-list">${g.rows.map(x=>`<article class="portfolio-item"><div class="portfolio-name"><span class="portfolio-code">${fText(x.code)}</span>${fText(x.name)}</div>${portfolioProfitMetrics(x.realized,x.sold)}</article>`).join('')||'<div class="portfolio-empty">$0</div>'}</div></section>`).join('');
   }else{
     const rows=rec.filter(r=>['repay','legacyLoanRepay','legacyCardRepay'].includes(r.action)).sort((a,b)=>financeSort(b,a));
     el.innerHTML=`<h3 class="section-title">還款紀錄</h3>`+(rows.map((r,i)=>`<div class="finance-account"><div class="finance-account-top"><span>${fText(r.owner)} · ${fText(r.debtName||(r.action==='legacyCardRepay'?'信用卡':'貸款'))}</span><strong>${fMoney(r.amount)}</strong></div><div class="repay-record-bottom"><span>${fText(r.date)}</span>${r.action==='repay'?`<button type="button" class="finance-small-btn" data-repay-edit="${i}">編輯</button>`:''}</div></div>`).join('')||'<div class="empty-state">尚無還款紀錄</div>');
@@ -3478,7 +3489,7 @@ function fundsOverviewData(owners, records, getBalance, mode){
       const b=getBalance(owner),cards=[...debts.values()].filter(x=>x.kind==='信用卡'&&x.owner===owner),known=cards.filter(x=>x.limit!=null),credit=known.reduce((a,x)=>a+x.limit-x.balance,0),complete=cards.length>0&&known.length===cards.length;
       return {owner,items:[{label:'信用卡',value:credit,known:known.length>0,complete,missing:cards.length?'額度未設定':'未登記'},{label:'現金',value:b.cash,known:true,complete:true},{label:'銀行',value:b.bank,known:true,complete:true}],cashTotal:b.cash+b.bank,rent:funds.filter(x=>x.owner===owner).reduce((a,x)=>a+x.rent,0)};
     }
-    if(mode===STOCK_LEDGER){const cash=funds.filter(x=>x.owner===owner).reduce((a,x)=>a+x.savings,0),cost=[...stocks.values()].filter(x=>x.owner===owner).reduce((a,x)=>a+x.cost,0);return {owner,items:[{label:'現金',value:cash,known:true,complete:true},{label:'股票',value:cost,known:true,complete:true}]};}
+    if(mode===STOCK_LEDGER){const cash=funds.filter(x=>x.owner===owner&&x.method==='現金').reduce((a,x)=>a+x.savings,0),bank=funds.filter(x=>x.owner===owner&&x.method==='銀行').reduce((a,x)=>a+x.savings,0),cost=[...stocks.values()].filter(x=>x.owner===owner).reduce((a,x)=>a+x.cost,0);return {owner,items:[{label:'現金',value:cash,known:true,complete:true},{label:'銀行',value:bank,known:true,complete:true},{label:'股票',value:cost,known:true,complete:true}]};}
     const loans=[...debts.values()].filter(x=>x.owner===owner&&x.kind==='貸款');
     return {owner,items:LOAN_CATEGORIES.filter(k=>k!=='其他貸款'||loans.some(x=>(x.loanCategory||inferLoanCategory(x.name))===k)).map(k=>{const matches=loans.filter(x=>(x.loanCategory||inferLoanCategory(x.name))===k);return {label:k,value:matches.reduce((a,x)=>a+x.balance,0),known:matches.length>0,complete:matches.length>0,missing:'未登記'};})};
   });
@@ -3502,7 +3513,7 @@ function renderFundsOverview(){
   const note=mode===STOCK_LEDGER?'現金為不可動用存款；股票以持有成本計算，不含預留房租。':mode===LOAN_LEDGER?'顯示已登記的剩餘應付總額（本金及利息合計）；不含信用卡欠款。未登記項目不列入已知合計。':'總共包含信用卡可用額度、現金及銀行；信用額度不是自有資金。現金及銀行已扣除不可動用存款與預留房租。';
   const renderRow=(r,i,all=false)=>{
     const total=fundOverviewTotal(r),totalLabel='總共';
-    return `<div class="fund-owner-card${all?' fund-all-card':''}"><div class="fund-owner-head"><strong>${fText(r.owner)}</strong><div class="fund-owner-total"><span>${totalLabel}</span><strong>${fMoney(total.value)}</strong></div>${daily&&!all?`<button type="button" class="finance-small-btn" data-adjust-owner="${i}">校正</button>`:''}</div><div class="fund-owner-grid" style="--fund-cols:${r.items.length===2?2:3}">${r.items.map(x=>`<div><span>${fText(x.label)}</span><strong>${fText(fundOverviewValue(x))}</strong></div>`).join('')}</div>${daily?`<div class="fund-rent-row"><span>房租預留</span><strong>${fMoney(r.rent||0)}</strong>${!all?`<button type="button" class="finance-small-btn" data-rent-owner="${i}" ${r.rent>0?'':'disabled'}>解除</button>`:''}</div>`:''}</div>`;
+    return `<div class="fund-owner-card${all?' fund-all-card':''}"><div class="fund-owner-head"><strong>${fText(r.owner)}</strong><div class="fund-owner-total"><span>${totalLabel}</span><strong>${fMoney(total.value)}</strong></div>${daily&&!all?`<button type="button" class="finance-small-btn" data-adjust-owner="${i}">校正</button>`:''}</div><div class="fund-owner-grid" style="--fund-cols:${r.items.length===2?2:3}">${r.items.map(x=>`<div><span>${fText(x.label)}</span><strong>${fText(fundOverviewValue(x))}</strong></div>`).join('')}</div>${daily&&!all&&r.owner==='老婆'?`<div class="fund-rent-row"><span>房租預留</span><strong>${fMoney(r.rent||0)}</strong>${!all?`<button type="button" class="finance-small-btn" data-rent-owner="${i}" ${r.rent>0?'':'disabled'}>解除</button>`:''}</div>`:''}</div>`;
   };
   el.innerHTML=`<h3 class="section-title">${fText(ledgerDisplayName(mode))} · 資金狀況</h3>`+(rows.length?renderRow(aggregateFundsRows(rows),-1,true)+rows.map((r,i)=>renderRow(r,i)).join(''):'<div class="empty-state">請先在設定新增老婆及老公使用者</div>');
   el.querySelectorAll('[data-adjust-owner]').forEach(b=>b.onclick=()=>window.openAdjustBalanceModal(rows[Number(b.dataset.adjustOwner)].owner));
@@ -3510,7 +3521,7 @@ function renderFundsOverview(){
 }
 
 // 單一新增／編輯視窗；原有三種儲存處理器與資料格式保持相容。
-function initUnifiedEntry(){
+function initUnifiedEntryOld(){
   const ids=['addModal','financeModal','fundModal'],shell=fEl('entryShell'),dialog=fEl('entryDialog'),body=fEl('entryBody'),kind=fEl('entryKind'),prev=fEl('entryPrev'),next=fEl('entryNext');
   const panels=ids.map(fEl);let active=null,pages=[],page=0,scheduled=false;
   const panel=()=>panels.find(x=>x.style.display==='flex');
@@ -3545,3 +3556,86 @@ function initUnifiedEntry(){
   const resize=()=>{updateViewport();schedule();};window.addEventListener('resize',resize);window.visualViewport?.addEventListener('resize',resize);window.visualViewport?.addEventListener('scroll',resize);
   refresh();
 }
+
+const DEMO_FLOW_CATS={"支出": {"固定支出": ["健保", "勞保", "房租", "所得稅", "網路", "貸款", "電話費"], "飲食": ["外送", "外食", "食材"], "交通": ["停車費", "加油", "洗車", "計程車", "車子用品", "通行費"], "居家生活": ["打掃", "日常用品", "洗衣服"], "非定期必要支出": ["保養車", "修車", "家具"], "寵物": ["家電", "用品", "貓砂", "醫院", "飼料"], "醫療": ["中醫", "國術館", "婦產科", "耳鼻喉科", "藥"], "美容保養": ["SPA", "保養品", "做臉", "化妝品", "抽脂按摩", "按摩", "瘦瘦針", "美甲", "美白", "頭皮管理", "髮型"], "運動健身": ["教練課"], "娛樂休閒": ["周邊", "地偶", "按摩", "旅館", "樂透", "玩具", "約會", "約會（一日行程）", "遊戲", "門票"], "個人購物": ["3C用品", "外出購物（實體）", "改衣服", "約會用品", "衣服", "集運", "鞋子"], "訂閱": ["MEGA", "Uber", "YT", "discord", "food panda", "gemini", "twitch", "淘寶", "瑟瑟", "蝦皮", "逼哩逼哩"], "其他服務": ["國外交易手續費（莫名其妙）", "廣告費", "手續費", "攝影師", "租賃", "繪圖委託"], "*非支出*": ["結帳", "繳信用卡"]}, "收入": {"飲食": ["外食"], "居家生活": ["日常用品"], "娛樂休閒": ["約會"], "收入": ["存錢", "糖果把拔", "約會", "股票", "薪水"], "*非支出*": ["結帳"]}};
+
+const demoOriginalDropdown=window.updateFormDropdowns, demoOriginalSub=window.updateFormSubCategory;
+let demoQuickMode="";
+function demoCategoryAllowed(main,sub){const f=fEl('expenseForm');if(fVal('expenseOperation')==='edit'||currentLedgerName()!=='日常帳本')return true;if(main===NON_EXPENSE_MAIN||main==='結帳'||(main==='固定支出'&&sub==='貸款'))return false;const t=f.querySelector('[name=type]').value==='income'?'收入':'支出';const cfg=DEMO_FLOW_CATS[t];const saved=rawManageList.filter(x=>x.name===(sub===undefined?main:sub)&&(sub===undefined?x.type==='大分類':x.type==='小分類'&&x.parentName===main)&&x.flowType);if(saved.length)return saved.some(x=>x.flowType===t);if(sub===undefined&&rawManageList.some(x=>x.type==='小分類'&&x.parentName===main&&x.flowType===t))return true;if(sub!==undefined){const all=[...(DEMO_FLOW_CATS['支出'][main]||[]),...(DEMO_FLOW_CATS['收入'][main]||[])];return (cfg[main]||[]).includes(sub)||!all.includes(sub)&&main!=='收入'&&t==='支出';}return !!cfg[main]||!DEMO_FLOW_CATS['支出'][main]&&!DEMO_FLOW_CATS['收入'][main]&&t==='支出';}
+function demoFixedCategories(){if(fVal('expenseOperation')!=='add'||!demoQuickMode)return false;const main=demoQuickMode==='checkout'?'結帳':NON_EXPENSE_MAIN,sub=demoQuickMode==='checkout'?'結帳':'繳信用卡';fillFinanceOptions('mainCategory',[[main,main]],main);fillFinanceOptions('subCategory',[[sub,sub]],sub);fEl('expenseForm').querySelector('[name=type]').value='expense';return true;}
+window.updateFormSubCategory=function(){if(demoFixedCategories())return;demoOriginalSub();const s=fEl('subCategory'),m=fVal('mainCategory');for(const o of [...s.options])if(o.value&&!demoCategoryAllowed(m,o.value))o.remove();if(!s.value)s.value='';};
+window.updateFormDropdowns=function(){demoOriginalDropdown();if(demoFixedCategories())return;const s=fEl('mainCategory');for(const o of [...s.options])if(o.value&&!demoCategoryAllowed(o.value))o.remove();window.updateFormSubCategory();};
+function initUnifiedEntry(){
+ const ids=['addModal','financeModal','fundModal','demoTransferModal'],panels=ids.map(fEl),shell=fEl('entryShell'),dialog=fEl('entryDialog'),body=fEl('entryBody'),kind=fEl('entryKind'),prev=fEl('entryPrev'),next=fEl('entryNext'),flowBar=fEl('flowStrip'),quick=fEl('quickStrip'),kindRow=fEl('entryKindRow'),footer=fEl('entryFooter');let active=null,flow='',pages=[],page=0,scheduled=false,switched=false,quickDaily='';const dateIds={addModal:'date',fundModal:'fundDate',financeModal:'financeDate',demoTransferModal:'demoTransferDate'};const entryDate=fEl('entryDate');entryDate.onchange=()=>{if(active)fEl(dateIds[active.id]).value=entryDate.value};
+ const panel=()=>panels.find(x=>x.style.display==='flex');const form=()=>active?.querySelector('form');
+ const action=()=>active?.id==='addModal'?'daily':active?.id==='fundModal'?fVal('fundAction'):active?.id==='demoTransferModal'?'transfer':fVal('financeAction');
+ const editing=()=>active?.id==='addModal'?fVal('expenseOperation')==='edit':active?.id==='fundModal'?!!fundEdit:active?.id==='financeModal'?!!financeEdit:false;
+ const fromDaily=()=>currentLedgerName()==='日常帳本'&&!editing()&&action()!=='rentRelease';
+ const opts=()=>editing()||action()==='rentRelease'?[action()]:fromDaily()?(flow==='income'?['daily','transfer','saveWithdraw','sell']:['daily','checkout','creditPay','transfer','saveDeposit','rentReserve','buy','repay','debtOpen']):isStockLedger()?['buy','sell','stockOpen','saveWithdraw']:['debtOpen','debtAdd','repay'];
+ const short={daily:'記帳',checkout:'結帳',creditPay:'繳信用卡',transfer:'轉帳',saveDeposit:'存入存款',saveWithdraw:'取出存款',rentReserve:'留房租',buy:'買股票',sell:'賣股票',repay:'還款',debtOpen:'期初',stockOpen:'期初',debtAdd:'增欠'};
+ const labels={daily:'一般記帳',checkout:'結帳',creditPay:'繳信用卡',transfer:'轉帳',...FIN_ACTION_LABEL};
+ function viewport(){const v=window.visualViewport;shell.style.setProperty('--entry-vh',`${v?.height||innerHeight}px`);shell.style.setProperty('--entry-top',`${v?.offsetTop||0}px`)}
+ function units(f){const a=[];for(const el of f.children){if(el.matches('input[type=hidden],button[type=submit]')||el.contains(fEl('financeAction'))||el.contains(fEl('fundAction'))||el.hidden)continue;if(['financeStockFields','financeDebtFields'].includes(el.id)){for(const x of el.children)if(!x.hidden)a.push(x)}else a.push(el)}return a;}
+ function fields(u){return [...u.querySelectorAll('input,select,textarea')].filter(x=>x.willValidate&&!x.closest('[hidden]'));}
+ function show(){pages.forEach((a,i)=>a.forEach(x=>x.classList.toggle('entry-off',i!==page)));fEl('entryStep').textContent=pages.length>1?`${page+1}/${pages.length}`:'';prev.hidden=page===0;next.textContent=page===pages.length-1?'儲存':'下一步';}
+ function paginate(reset=false){if(!active||shell.hidden||body.hidden)return;const f=form();if(!f)return;const anchor=reset?null:pages[page]?.find(x=>x.contains(document.activeElement))||pages[page]?.[0];f.querySelectorAll('.entry-off').forEach(x=>x.classList.remove('entry-off'));const all=units(f);all.forEach(x=>x.classList.add('entry-unit'));const ds=getComputedStyle(dialog),ss=getComputedStyle(shell),num=x=>parseFloat(x)||0;const visible=[...dialog.children].filter(x=>!x.hidden);const other=visible.filter(x=>x!==body).reduce((s,x)=>s+x.getBoundingClientRect().height,0);const cap=Math.max(45,shell.clientHeight-num(ss.paddingTop)-num(ss.paddingBottom)-num(ds.paddingTop)-num(ds.paddingBottom)-other-num(ds.gap)*(visible.length-1)-3);let result=[],list=[],used=0;const gap=4;for(const el of all){const h=Math.ceil(el.getBoundingClientRect().height)+(list.length?gap:0);if(list.length&&used+h>cap){result.push(list);list=[];used=0;}list.push(el);used+=h;}if(list.length||!result.length)result.push(list);pages=result;const found=anchor?pages.findIndex(a=>a.includes(anchor)):-1;page=reset?0:found>=0?found:Math.min(page,pages.length-1);show();}
+ function schedule(reset=false){if(reset){page=0;pages=[]}if(scheduled)return;scheduled=true;requestAnimationFrame(()=>{scheduled=false;paginate(reset)})}
+ function refresh(){const p=panel();if(!p){active=null;flow='';quickDaily='';demoQuickMode='';fEl('dailyCategoryRow').hidden=false;shell.hidden=true;document.body.classList.remove('entry-open');return}const changed=p!==active;if(!active&&!switched){flow=p.id==='addModal'&&fVal('expenseOperation')!=='edit'?'':(['sell','saveWithdraw'].includes(action())?'income':'expense');}active=p;demoQuickMode=p.id==='addModal'&&!editing()?quickDaily:'';fEl('dailyCategoryRow').hidden=!!demoQuickMode||(p.id==='addModal'&&editing()&&[NON_EXPENSE_MAIN,'結帳'].includes(fVal('mainCategory')));if(!flow&&p.id!=='addModal')flow=['sell','saveWithdraw'].includes(action())?'income':'expense';shell.hidden=false;document.body.classList.add('entry-open');viewport();fEl('entryTitle').textContent=editing()?'編輯':'新增資金紀錄';const isDaily=fromDaily(),ready=!isDaily||!!flow;flowBar.hidden=!isDaily;flowBar.querySelectorAll('button').forEach(b=>b.classList.toggle('selected',b.dataset.flow===flow));for(const x of [quick,kindRow,body,footer])x.hidden=!ready;kindRow.hidden=!ready;quick.hidden=!ready||editing()||action()==='rentRelease';if(!ready){fEl('entryStep').textContent='';return}const choices=opts();if(!choices.includes(action()))choices.push(action());fillFinanceOptions('entryKind',choices.map(x=>[x,labels[x]||x]),quickDaily||action());entryDate.value=fVal(dateIds[p.id]);entryDate.max=fEl(dateIds[p.id]).max||'';quick.innerHTML=choices.filter(x=>x!=='debtOpen'||!isDaily).map(x=>`<button type="button" data-mode="${x}" class="quick-btn ${x===(quickDaily||action())?'selected':''}">${short[x]||x}</button>`).join('');kind.disabled=editing()||action()==='rentRelease';if(action()==='daily'&&!editing()&&flow){fEl('expenseForm').querySelector('[name=type]').value=flow;window.updateFormDropdowns();refreshDailyCardSelect(fVal('dailyCardSelect'));}const creditOpt=fEl('payMethod').querySelector('option[value=信用卡]');creditOpt.disabled=demoQuickMode==='creditPay';if(creditOpt.disabled&&fVal('payMethod')==='信用卡')fEl('payMethod').value='';fEl('fundPreview').hidden=true;fEl('financePreview').hidden=true;schedule(changed);}
+ function setMode(a){if(!active||editing()||pendingLedgerWrites)return;quickDaily=['checkout','creditPay'].includes(a)?a:'';demoQuickMode=quickDaily;if(quickDaily){flow='expense';a='daily';}const old=active;const date=old.id==='addModal'?fVal('date'):old.id==='fundModal'?fVal('fundDate'):old.id==='demoTransferModal'?fVal('demoTransferDate'):fVal('financeDate');const payer=old.id==='addModal'?fVal('user'):old.id==='fundModal'?fVal('fundPayer'):old.id==='demoTransferModal'?fVal('demoTransferPayer'):fVal('financePayer');const owner=old.id==='addModal'?fVal('targetUser'):old.id==='fundModal'?fVal('fundOwner'):fVal('financeOwner');const method=old.id==='addModal'?fVal('payMethod'):old.id==='fundModal'?fVal('fundMethod'):fVal('financeMethod');const pre={date,payer,owner,method:['銀行','現金'].includes(method)?method:''};switched=true;if(a==='daily'){window.openDailyEntry();if(date)fEl('date').value=date;fEl('expenseForm').querySelector('[name=type]').value=flow||'expense';window.updateFormDropdowns();}else if(a==='transfer'){fEl('demoTransferForm').reset();fEl('demoTransferDate').value=date||formatDate(new Date());for(const id of ['demoTransferPayer','demoTransferReceiver'])fillFinanceOptions(id,[['',''],...financeOwners().filter(x=>x!=='共用').map(x=>[x,x])],'');fEl('demoTransferModal').style.display='flex';}else openFinanceForm(a,null,pre);const dest=a==='daily'?fEl('addModal'):a==='transfer'?fEl('demoTransferModal'):FUND_ACTIONS.includes(a)?fEl('fundModal'):fEl('financeModal');if(dest.style.display==='flex'){panels.filter(x=>x!==dest).forEach(x=>x.style.display='none');active=dest;refresh();if(quickDaily){demoFixedCategories();refreshDailyCardSelect();}schedule(true);}switched=false;}
+ flowBar.onclick=e=>{if(e.target.dataset.flow){flow=e.target.dataset.flow;setMode('daily')}};quick.onclick=e=>{if(e.target.dataset.mode&&e.target.dataset.mode!==(quickDaily||action()))setMode(e.target.dataset.mode)};kind.onchange=()=>setMode(kind.value);
+ const obs=new MutationObserver(refresh);panels.forEach(p=>obs.observe(p,{attributes:true,attributeFilter:['style']}));fEl('entryBack').onclick=()=>{if(pendingLedgerWrites)return;panels.forEach(x=>x.style.display='none');refresh()};
+ function invalid(list){for(const u of list)for(const x of fields(u))if(!x.checkValidity())return x;return null}function showBad(x){const i=pages.findIndex(a=>a.some(u=>u.contains(x)));if(i>=0){page=i;show()}x.reportValidity();}
+ function advance(){if(!active||pendingLedgerWrites||isSyncing)return;if(!entryDate.checkValidity()){entryDate.reportValidity();return;}fEl(dateIds[active.id]).value=entryDate.value;const bad=invalid(pages[page]||[]);if(bad){showBad(bad);return}if(page<pages.length-1){page++;show();return}const all=invalid(pages.flat());if(all){showBad(all);return}const f=form();f.noValidate=true;f.requestSubmit();}
+ next.onclick=advance;prev.onclick=()=>{if(page>0){page--;show()}};body.addEventListener('change',()=>schedule());body.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.tagName==='INPUT'&&e.target.type!=='checkbox'){e.preventDefault();advance()}});const resize=()=>{viewport();schedule()};window.addEventListener('resize',resize);window.visualViewport?.addEventListener('resize',resize);window.visualViewport?.addEventListener('scroll',resize);
+ fEl('demoTransferForm').onsubmit=lockLedgerWrite(async e=>{e.preventDefault();const payer=fVal('demoTransferPayer'),receiver=fVal('demoTransferReceiver'),from=fVal('demoTransferFrom'),to=fVal('demoTransferTo'),amount=fNum('demoTransferAmount'),date=fVal('demoTransferDate');if(!financeOwners().includes(payer)||!financeOwners().includes(receiver)||payer==='共用'||receiver==='共用'||!['銀行','現金'].includes(from)||!['銀行','現金'].includes(to)||!Number.isFinite(amount)||amount<=0||!/^\d{4}-\d{2}-\d{2}$/.test(date))return alert('請填妥轉帳資料。');if(payer===receiver&&from===to)return alert('轉出與轉入帳戶不可相同');const sub=from===to?'轉帳':from==='現金'?'現金存入':'現金轉出',id='transfer_'+(globalThis.crypto?.randomUUID?.()||Date.now()+'_'+Math.random().toString(36).slice(2)),ts=getSyncTimestamp(),r={id,date,type:'支出',amount,payMethod:from,user:payer,targetUser:receiver,mainCategory:NON_EXPENSE_MAIN,subCategory:sub,project:'',content:fVal('demoTransferMemo'),ledgerName:'日常帳本',isRepaid:false,updatedAt:ts,isDeleted:false};try{const batch=writeBatch(db);batch.set(doc(db,'expenses',id),r);batch.set(doc(db,'manageData',SYNC_META_DOC_ID),{id:SYNC_META_DOC_ID,type:SYNC_META_TYPE,expenseUpdatedAt:ts},{merge:true});await batch.commit();rawExpensesList.push(r);saveCurrentCache('日常帳本');processAndRenderAll();fEl('demoTransferModal').style.display='none';}catch(err){alert('轉帳失敗：'+err.message);}});refresh();
+}
+
+// Limit a sell to the selected owner's holdings at the selected date, including later committed sales.
+function sellLimits(){
+ const owner=fVal('financeOwner'),date=fVal('financeDate'), cut={date,createdAt:financeEdit?.createdAt??Date.now(),id:financeEdit?.id||'~'};
+ const rec=financeRecords().filter(r=>r.id!==financeEdit?.id&&r.owner===owner&&STOCK_ACTIONS.includes(r.action)).sort(financeSort);
+ const before=rec.filter(r=>financeSort(r,cut)<=0),after=rec.filter(r=>financeSort(r,cut)>0);
+ const result=new Map();for(const x of financeTotals(before).stocks.values()){if(x.quantity>0&&!x.unknownCost)result.set(x.code,{name:x.name,max:x.quantity,running:x.quantity});}
+ for(const r of after){const x=result.get(r.stockCode);if(!x)continue;x.running+=r.action==='sell'?-r.quantity:r.quantity;x.max=Math.max(0,Math.min(x.max,x.running));}return result;
+}
+function refreshSellHoldings(){
+ const sell=fVal('financeAction')==='sell',code=fEl('financeCode'),select=fEl('financeSellCode'),qty=fEl('financeQty'),info=fEl('sellAvailable'),name=fEl('financeName');
+ code.hidden=sell;code.disabled=sell;select.hidden=!sell;select.disabled=!sell;select.required=sell;name.readOnly=sell;info.hidden=!sell;
+ if(!sell){qty.disabled=false;qty.removeAttribute('max');qty.setCustomValidity('');return;}
+ const limits=sellLimits(),chosen=code.value.trim().toUpperCase();fillFinanceOptions('financeSellCode',[['',''],...[...limits].filter(([k,v])=>v.max>0).map(([k,v])=>[k,k+' '+(v.name||'')])],chosen);
+ code.value=select.value;const x=limits.get(select.value),max=x?.max||0;name.value=x?.name||'';qty.max=String(max);qty.disabled=!max;info.textContent='可賣 '+max.toLocaleString('zh-TW')+' 股';if(Number(qty.value)>max)qty.value=max||'';qty.setCustomValidity('');
+}
+fEl('financeSellCode').addEventListener('change',()=>{fEl('financeCode').value=fVal('financeSellCode');fEl('financeQty').value='';refreshSellHoldings();});
+fEl('financeQty').addEventListener('input',()=>{if(fVal('financeAction')==='sell'){const q=fEl('financeQty'),max=Number(q.max);if(Number(q.value)>max)q.value=max||'';}});
+for(const id of ['financeDate','entryDate'])fEl(id).addEventListener('change',()=>{if(id==='entryDate'&&fEl('financeModal').style.display==='flex')fEl('financeDate').value=fVal('entryDate');if(fVal('financeAction')==='sell')refreshSellHoldings();});
+function refreshStockCodes(){const list=fEl('stockCodeList');list.replaceChildren();const known=new Map();for(const r of financeRecords())if(r.stockCode&&r.stockName)known.set(r.stockCode,r.stockName);for(const [code,name] of known){const o=document.createElement('option');o.value=code;o.label=name;list.append(o);}}
+function updateStockName(){const code=fVal('financeCode').trim().toUpperCase();const found=financeRecords().find(r=>r.stockCode===code&&r.stockName);if(found)fEl('financeName').value=found.stockName;}
+fEl('financeCode').addEventListener('input',updateStockName);fEl('financeCode').addEventListener('change',updateStockName);
+for(const id of ['financeQty','financePrice','financeFee'])fEl(id).addEventListener('input',()=>{const q=fNum('financeQty'),p=fNum('financePrice');fEl('financeTotalCost').required=fVal('financeAction')==='buy'&&!q&&!p;if(q>0&&p>0)fEl('financeTotalCost').value=fRound(q*p+fNum('financeFee'));});
+fEl('subCategory').addEventListener('change',()=>{if(fVal('expenseOperation')==='add'&&fVal('mainCategory')==='固定支出'&&fVal('subCategory')==='房租'){fEl('user').value='老婆';fEl('targetUser').value='老婆';fEl('payMethod').value='現金';refreshDailyCardSelect();}});
+
+let correctingDebt=null;
+function openDebtCorrection(x){
+ correctingDebt=x;const card=x.kind==='信用卡',unknown=card&&x.limit==null;
+ fEl('debtCorrectionName').textContent=x.owner+' · '+x.name;
+ fEl('debtCorrectionLabel').textContent=card?'可用餘額':'未還款';
+ fEl('debtCorrectionLimitWrap').hidden=!unknown;fEl('debtCorrectionLimit').required=unknown;fEl('debtCorrectionLimit').value=unknown?'':x.limit??'';
+ const v=fEl('debtCorrectionValue');v.value=unknown?'':card?fRound(x.limit-x.balance):x.balance;
+ if(card){v.removeAttribute('min');if(unknown)v.removeAttribute('max');else v.max=x.limit;}else{v.min='0';v.removeAttribute('max');}
+ fEl('debtCorrectionDialog').showModal();
+}
+fEl('debtCorrectionBack').onclick=()=>fEl('debtCorrectionDialog').close();
+fEl('debtCorrectionForm').onsubmit=lockLedgerWrite(async function(e){
+ e.preventDefault();const btn=fEl('debtCorrectionSave');if(btn.disabled||!correctingDebt)return;btn.disabled=true;
+ try{const x=correctingDebt,records=await latestFinanceRecords(),key=JSON.stringify([x.owner,x.kind,x.name]),fresh=financeTotals(records).debts.get(key);
+ if(!fresh||fresh.balance!==x.balance||fresh.limit!==x.limit)throw Error('欠款已更新，請關閉後重新校正。');
+ const card=x.kind==='信用卡',limit=card?(x.limit??fNum('debtCorrectionLimit')):null,value=fNum('debtCorrectionValue'),target=card?fRound(limit-value):value;
+ if(!Number.isFinite(target)||target<0||card&&(!Number.isSafeInteger(limit)||limit<0))throw Error('請輸入正確金額。');
+ const delta=fRound(target-fresh.balance);if(delta!==0||card&&x.limit==null){
+ const r={id:'fin_'+(globalThis.crypto?.randomUUID?.()||Date.now()+'_'+Math.random().toString(36).slice(2)),type:FINANCE_TYPE,ledgerName:LOAN_LEDGER,action:'debtAdjust',owner:x.owner,payer:x.owner,method:'銀行',debtKind:x.kind,debtName:x.name,amount:delta,date:formatDate(new Date()),memo:'餘額校正',createdAt:Date.now(),isDeleted:false};
+ if(card&&x.limit==null)r.creditLimit=limit;if(!card)r.loanCategory=x.loanCategory||inferLoanCategory(x.name);
+ financeEdit=null;await commitFinanceRecord(r);
+ }
+ fEl('debtCorrectionDialog').close();correctingDebt=null;
+ }catch(err){alert('無法校正：'+err.message);}finally{btn.disabled=false;}
+});
