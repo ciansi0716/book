@@ -1,6 +1,6 @@
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-app.js";
 import { 
-    getFirestore, collection, getDocs, getDoc, doc, setDoc, deleteDoc, query, where, writeBatch 
+    getFirestore, collection, getDocs as firestoreGetDocs, getDoc as firestoreGetDoc, doc, setDoc, deleteDoc, query, where, writeBatch 
 } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-firestore-lite.js";
 
 // ==========================================
@@ -75,6 +75,25 @@ let currentSysBalances = { cash: 0, bank: 0, credit: 0 };
 let isSyncing = false;
 let lastAutoCheckTime = 0;
 let lastKnownMetaTime = 0;
+// V16: keep existing cache keys, no version-triggered full reads.
+const SYNC_CHECK_INTERVAL = 5 * 60 * 1000;
+const LAST_CHECK_KEY = 'bk_v16_last_successful_check';
+const QUOTA_DAY_KEY = 'bk_v16_read_quota_day';
+let financeReadCache = null;
+function pacificDay(){return new Intl.DateTimeFormat('en-CA',{timeZone:'America/Los_Angeles',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());}
+function quotaBlocked(){return localStorage.getItem(QUOTA_DAY_KEY)===pacificDay();}
+function isQuotaError(e){return String(e?.code||'').includes('resource-exhausted')||/quota exceeded/i.test(String(e?.message||''));}
+async function guardedRead(fn,ref){
+    if(quotaBlocked())throw Object.assign(new Error('今日讀取額度已達上限；已暫停讀取，保留本機資料。'),{code:'resource-exhausted'});
+    try{return await fn(ref);}catch(e){if(isQuotaError(e)){safeLocalSet(QUOTA_DAY_KEY,pacificDay());setSyncStatus('讀取額度已滿 · 保留本機資料',true);}throw e;}
+}
+const getDoc=ref=>guardedRead(firestoreGetDoc,ref);
+const getDocs=ref=>guardedRead(firestoreGetDocs,ref);
+async function readSyncMeta(){const snap=await getDoc(doc(db,'manageData',SYNC_META_DOC_ID));const m=snap.exists()?snap.data():{};lastKnownMetaTime=Math.max(lastKnownMetaTime,Number(m.manageUpdatedAt||0),Number(m.expenseUpdatedAt||0));return m;}
+function saveSyncedArray(dataKey,syncKey,rows,ts){if(safeLocalSet(dataKey,rows)){safeLocalSet(syncKey,String(ts||1));}else{localStorage.removeItem(syncKey);}}
+function cachedLedger(ledger){const k=getCacheKeys(ledger),rows=safeLocalGetJson(k.expData,null);return {k,rows:Array.isArray(rows)?rows.filter(e=>e&&e.ledgerName===ledger&&!e.isDeleted):null,ts:Array.isArray(rows)?Number(localStorage.getItem(k.expSync)||0)||0:0};}
+function applyExpenseDelta(rows,items,ledger){const map=new Map(rows.map(x=>[String(x.id),x]));for(const d of items){const id=String(d.id),old=map.get(id);if(old&&Number(old.updatedAt||0)>Number(d.updatedAt||0))continue;if(d.isDeleted===true||d.ledgerName!==ledger)map.delete(id);else map.set(id,d);}return [...map.values()];}
+
 
 // ==========================================
 // 本機快取與增量同步工具（自動執行，免手動按鈕）
@@ -92,8 +111,10 @@ function getCacheKeys(ledger) {
 function safeLocalSet(key, val) {
     try {
         localStorage.setItem(key, typeof val === 'string' ? val : JSON.stringify(val));
+        return true;
     } catch (e) {
         console.warn('本機快取儲存空間不足，略過快取寫入：', e);
+        return false;
     }
 }
 
@@ -125,8 +146,8 @@ async function updateSyncMeta(kind, ts) {
 
 function saveCurrentCache(ledger) {
     const keys = getCacheKeys(ledger);
-    safeLocalSet(keys.manageData, rawManageList);
-    safeLocalSet(keys.expData, rawExpensesList);
+    if(!safeLocalSet(keys.manageData, rawManageList))localStorage.removeItem(keys.manageSync);
+    if(!safeLocalSet(keys.expData, rawExpensesList))localStorage.removeItem(keys.expSync);
 }
 
 // ==========================================
@@ -360,7 +381,7 @@ async function importUnifiedRows(rows){
         }
         alert(`匯入完成：${pending.length-financial} 筆一般明細、${financial} 筆金融交易（同 ID 已更新）；${skipped} 筆不同 ID 且已有交易的期初資料未重複加入。CSV 未包含的資料保留。`);
     }catch(err){throw Error(err.message+(committed?`（已完成 ${committed} 筆，可重新匯入同檔續作。）`:''));}
-    finally{for(const ledger of UNIFIED_LEDGERS){const k=getCacheKeys(ledger);localStorage.removeItem(k.expSync);localStorage.removeItem(k.manageSync);}pendingLedgerWrites--;btn.innerText=old;btn.disabled=false;exp.disabled=false;sel.disabled=false;await window.fetchData({force:true});}
+    finally{pendingLedgerWrites--;btn.innerText=old;btn.disabled=false;exp.disabled=false;sel.disabled=false;await window.fetchData({manual:true});}
 }
 window.importDataFromCSV=async function(event){
     const file=event.target.files[0];if(!file)return;
@@ -572,7 +593,14 @@ document.addEventListener('DOMContentLoaded', function() {
         initUnifiedEntry();
         const syncBtn = document.getElementById('forceSyncBtn');
         syncBtn.disabled = false;
-        syncBtn.onclick = () => window.fetchData({ force: true });
+        syncBtn.onclick = e => {
+            if(quotaBlocked()){
+                if(!confirm('今日讀取額度已達上限。若已恢復額度，確定再試一次同步？'))return;
+                localStorage.removeItem(QUOTA_DAY_KEY);
+            }
+            const force=e.shiftKey&&confirm('完整同步會重新讀取資料，確定執行？');
+            window.fetchData({manual:true,force});
+        };
         window.fetchData();
     } catch (err) {
         console.error('Startup Error:', err);
@@ -581,7 +609,7 @@ document.addEventListener('DOMContentLoaded', function() {
 
     // 切回網頁或解除手機鎖定時，自動靜默檢查有無新資料（最多花 1 次讀取）
     document.addEventListener('visibilitychange', function() {
-        if (document.visibilityState === 'visible' && Date.now() - lastAutoCheckTime > 30000) {
+        if (document.visibilityState === 'visible' && Date.now() - lastAutoCheckTime > SYNC_CHECK_INTERVAL && !quotaBlocked()) {
             window.fetchData({ silent: true });
         }
     });
@@ -693,178 +721,68 @@ function setSyncStatus(message, error=false) {
     if (el) { el.textContent = message; el.classList.toggle('sync-error', error); }
 }
 window.fetchData = async function(options = {}) {
-    if (isSyncing || pendingLedgerWrites) return;
-    const syncBtn = document.getElementById('forceSyncBtn');
-    if (syncBtn) syncBtn.disabled = true;
-    setSyncStatus('正在連線 Firebase…');
-    isSyncing = true;
-    lastAutoCheckTime = Date.now();
-
-    const silent = options && options.silent === true;
-    const globalSel = document.getElementById('globalLedgerSelect');
-    let ledger = globalSel ? globalSel.value : '日常帳本';
-    const keys = getCacheKeys(ledger);
-    safeLocalSet(keys.lastLedger, ledger);
-
-    // 每個帳本的快取獨立；首次進入股票帳本時絕不沿用日常明細。
-    const cachedManage = safeLocalGetJson(keys.manageData, null);
-    const cachedExpenses = safeLocalGetJson(keys.expData, null);
-    const localManageSync = Array.isArray(cachedManage) ? Number(localStorage.getItem(keys.manageSync) || 0) || 0 : 0;
-    const localExpSync = Array.isArray(cachedExpenses) ? Number(localStorage.getItem(keys.expSync) || 0) || 0 : 0;
-    const hasLocalCache = Array.isArray(cachedManage) && Array.isArray(cachedExpenses);
-    const upgradeKey = 'bk_sync_verified_migration_20261211_' + ledger + '_v13_live';
-    const force = options.force === true || localStorage.getItem(upgradeKey) !== '1';
-    rawManageList = Array.isArray(cachedManage) ? cachedManage : [];
-    rawExpensesList = Array.isArray(cachedExpenses) ? cachedExpenses.filter(e=>e && e.ledgerName===ledger) : [];
-    if (globalSel) globalSel.disabled = true;
-    const main = document.querySelector('.app-main');
-    const expBtn = document.getElementById('exportBtn'), impBtn = document.getElementById('importBtn');
-    if(expBtn) expBtn.disabled=true; if(impBtn) impBtn.disabled=true;
-    try {
-        if (!silent) {
-            try { processAndRenderAll(); } catch (cacheError) { console.warn('本機快取顯示失敗，繼續讀取雲端：', cacheError); }
-            // 快取尚無該帳本時，避免初次渲染改變此次同步的目標。
-            if (globalSel && globalSel.value !== ledger) {
-                if (!Array.from(globalSel.options).some(o=>o.value===ledger)) globalSel.add(new Option(ledger,ledger));
-                globalSel.value=ledger;
-            }
-            if (!hasLocalCache) document.getElementById('expenseList').innerHTML = '<div class="empty-state">資料與資料庫同步中...</div>';
+    if(isSyncing||pendingLedgerWrites)return;
+    const syncBtn=document.getElementById('forceSyncBtn'),globalSel=document.getElementById('globalLedgerSelect');
+    const main=document.querySelector('.app-main'),expBtn=document.getElementById('exportBtn'),impBtn=document.getElementById('importBtn');
+    let ledger=globalSel?.value||'日常帳本';
+    const keys=getCacheKeys(ledger),cachedManage=safeLocalGetJson(keys.manageData,null),initial=cachedLedger(ledger);
+    const manageTs=Array.isArray(cachedManage)?Number(localStorage.getItem(keys.manageSync)||0)||0:0;
+    const hasCache=Array.isArray(cachedManage)&&initial.rows!==null;
+    const complete=hasCache&&manageTs>0&&initial.ts>0;
+    const last=Number(localStorage.getItem(LAST_CHECK_KEY)||0);
+    safeLocalSet(keys.lastLedger,ledger);
+    rawManageList=Array.isArray(cachedManage)?cachedManage:[];
+    rawExpensesList=initial.rows||[];
+    isSyncing=true;lastAutoCheckTime=Date.now();
+    if(syncBtn)syncBtn.disabled=true;if(globalSel)globalSel.disabled=true;
+    if(expBtn)expBtn.disabled=true;if(impBtn)impBtn.disabled=true;
+    try{
+        if(!options.silent||!hasCache){try{processAndRenderAll();}catch(e){console.warn('快取顯示失敗',e);}}
+        if(globalSel&&globalSel.value!==ledger){if(!Array.from(globalSel.options).some(o=>o.value===ledger))globalSel.add(new Option(ledgerDisplayName(ledger),ledger));globalSel.value=ledger;}
+        if(quotaBlocked()){setSyncStatus('讀取額度已滿 · '+(hasCache?'本機資料':'尚無本機資料'),true);return;}
+        if(complete&&!options.manual&&!options.force&&Date.now()-last<SYNC_CHECK_INTERVAL){setSyncStatus('本機資料 · '+new Date(last).toLocaleTimeString('zh-TW',{hour:'2-digit',minute:'2-digit'}));return;}
+        setSyncStatus('增量同步中…');if(main)main.inert=true;
+        if(!hasCache)document.getElementById('expenseList').innerHTML='<div class="empty-state">資料與資料庫同步中...</div>';
+        const meta=await readSyncMeta(),remoteManageTs=Number(meta.manageUpdatedAt||0),remoteExpTs=Number(meta.expenseUpdatedAt||0);
+        if(options.force||!manageTs||remoteManageTs>manageTs){
+            const snap=await getDocs(collection(db,'manageData'));
+            rawManageList=snap.docs.map(d=>d.data()).filter(d=>d.id!==SYNC_META_DOC_ID&&d.type!==SYNC_META_TYPE);
+            saveSyncedArray(keys.manageData,keys.manageSync,rawManageList,remoteManageTs);
+            financeReadCache={version:remoteManageTs,rows:financeRecords()};
         }
-        if (main) main.inert = true;
-        // 2. 只花「1 次讀取」檢查雲端是否有更新
-        const metaSnap = await getDoc(doc(db, "manageData", SYNC_META_DOC_ID));
-        const meta = metaSnap.exists() ? metaSnap.data() : {};
-        const remoteManageTs = Number(meta.manageUpdatedAt || 0);
-        const remoteExpTs = Number(meta.expenseUpdatedAt || 0);
-        lastKnownMetaTime = Math.max(lastKnownMetaTime, remoteManageTs, remoteExpTs);
-
-        let dataChanged = false;
-
-        // 3. 判斷 manageData 是否需要更新
-        const needManageFetch = force || (localManageSync === 0) || (remoteManageTs > localManageSync);
-        // 4. 判斷 expenses 是否需要全抓或只需「增量抓」
-        const needFullExpFetch = force || (localExpSync === 0);
-        const needDeltaExpFetch = (!needFullExpFetch) && (remoteExpTs > localExpSync);
-
-        const tasks = [];
-        if (needManageFetch) {
-            tasks.push(
-                getDocs(collection(db, "manageData")).then(snap => {
-                    rawManageList = snap.docs
-                        .map(d => d.data())
-                        .filter(d => d.id !== SYNC_META_DOC_ID && d.type !== SYNC_META_TYPE);
-                    safeLocalSet(keys.manageData, rawManageList);
-                    safeLocalSet(keys.manageSync, String(remoteManageTs || 1));
-                    dataChanged = true;
-                })
-            );
+        if(!availableLedgers().some(l=>l.name===ledger)){
+            ledger=availableLedgers()[0].name;
+            if(globalSel){if(!Array.from(globalSel.options).some(o=>o.value===ledger))globalSel.add(new Option(ledgerDisplayName(ledger),ledger));globalSel.value=ledger;}
+            safeLocalSet(keys.lastLedger,ledger);
         }
-
-        if (needFullExpFetch) {
-            const q = query(collection(db, "expenses"), where("ledgerName", "==", ledger));
-            tasks.push(
-                getDocs(q).then(snap => {
-                    rawExpensesList = snap.docs
-                        .map(d => d.data())
-                        .filter(d => d.isDeleted !== true);
-                    safeLocalSet(keys.expData, rawExpensesList);
-                    safeLocalSet(keys.expSync, String(remoteExpTs || 1));
-                    dataChanged = true;
-                })
-            );
-        } else if (needDeltaExpFetch) {
-            // 增量同步：只抓取上次同步之後有異動的那幾筆（60秒緩衝防時差）
-            const sinceTs = localExpSync > 60000 ? (localExpSync - 60000) : 1;
-            const qDelta = query(collection(db, "expenses"), where("updatedAt", ">", sinceTs));
-            tasks.push(
-                getDocs(qDelta).then(snap => {
-                    const map = new Map(rawExpensesList.map(x => [String(x.id), x]));
-                    snap.docs.forEach(d => {
-                        const item = d.data();
-                        const itemId = String(item.id || d.id);
-                        if (item.isDeleted === true) {
-                            map.delete(itemId);
-                        } else if (item.ledgerName === ledger) {
-                            map.set(itemId, item);
-                        } else if (map.has(itemId)) {
-                            // 若該筆被改到其他帳本，從目前帳本移除
-                            map.delete(itemId);
-                        }
-                    });
-                    rawExpensesList = Array.from(map.values());
-                    safeLocalSet(keys.expData, rawExpensesList);
-                    safeLocalSet(keys.expSync, String(remoteExpTs));
-                    dataChanged = true;
-                })
-            );
+        // All existing ledger caches share a single delta query; never download the same changes per ledger.
+        const names=[...new Set([ledger,...availableLedgers().map(l=>l.name)])];
+        const caches=names.map(name=>({name,...cachedLedger(name)}));
+        const stale=caches.filter(c=>c.rows!==null&&c.ts>0&&c.ts<remoteExpTs&&!(options.force&&c.name===ledger));
+        if(stale.length){
+            const since=Math.max(1,Math.min(...stale.map(c=>c.ts))-60000);
+            const snap=await getDocs(query(collection(db,'expenses'),where('updatedAt','>',since)));
+            const changed=snap.docs.map(d=>({...d.data(),id:String(d.data().id||d.id)}));
+            for(const c of stale){c.rows=applyExpenseDelta(c.rows,changed,c.name);saveSyncedArray(c.k.expData,c.k.expSync,c.rows,remoteExpTs);}
         }
-
-        if (tasks.length > 0) {
-            await Promise.all(tasks);
+        const target=caches.find(c=>c.name===ledger);
+        if(options.force||!target.ts||target.rows===null){
+            const snap=await getDocs(query(collection(db,'expenses'),where('ledgerName','==',ledger)));
+            target.rows=snap.docs.map(d=>d.data()).filter(d=>!d.isDeleted);
+            saveSyncedArray(target.k.expData,target.k.expSync,target.rows,remoteExpTs);
         }
-
-        // 檢查目前帳本是否不存在於帳本清單中（若有真實帳本則自動切換一次，絕不無窮迴圈）
-        const ledgers = availableLedgers();
-        if (ledgers.length > 0 && !ledgers.find(l => l.name === ledger)) {
-            const targetLedger = ledgers[0].name;
-            ledger = targetLedger;
-            if (globalSel) {
-                if (!Array.from(globalSel.options).some(o => o.value === targetLedger)) {
-                    const opt = document.createElement('option');
-                    opt.value = targetLedger;
-                    opt.textContent = ledgerDisplayName(targetLedger);
-                    globalSel.appendChild(opt);
-                }
-                globalSel.value = targetLedger;
-            }
-            const targetKeys = getCacheKeys(targetLedger);
-            safeLocalSet(targetKeys.lastLedger, targetLedger);
-
-            const targetExpSync = Number(localStorage.getItem(targetKeys.expSync) || 0);
-            if (!force && targetExpSync > 0 && targetExpSync >= remoteExpTs && Array.isArray(safeLocalGetJson(targetKeys.expData, null))) {
-                rawExpensesList = safeLocalGetJson(targetKeys.expData, []);
-            } else {
-                const qTarget = query(collection(db, "expenses"), where("ledgerName", "==", targetLedger));
-                const targetSnap = await getDocs(qTarget);
-                rawExpensesList = targetSnap.docs.map(d => d.data()).filter(d => d.isDeleted !== true);
-                safeLocalSet(targetKeys.expData, rawExpensesList);
-                safeLocalSet(targetKeys.expSync, String(remoteExpTs || 1));
-            }
-            dataChanged = true;
-        }
-
-        // 執行一次性自動遷移：刪除舊「結帳」大項目並將舊資料永久移轉至「*非支出*」
-        const migrated = await migrateLegacyNonExpenseData(ledger);
-        if (migrated) dataChanged = true;
-
-        if (dataChanged || !hasLocalCache || !silent) {
-            processAndRenderAll();
-        }
-        safeLocalSet(upgradeKey, '1');
-        const count = rawExpensesList.filter(e=>e && !e.isDeleted).length;
-        setSyncStatus('雲端已同步 · ' + ledgerDisplayName(ledger) + ' · ' + new Date().toLocaleTimeString('zh-TW',{hour:'2-digit',minute:'2-digit'}));
-
-    } catch(err) {
-        console.error("Fetch Data Error:", err);
-        setSyncStatus('同步失敗'+(hasLocalCache?'（保留本機資料）':'')+'：'+(err.code ? err.code+' / ' : '')+err.message, true);
-        // 若已有本機快取，繼續保留畫面不清空，避免暫時斷網或超額時無法看帳
-        if (!hasLocalCache && !silent) {
-            const list = document.getElementById('expenseList');
-            if(list) {
-                list.innerHTML = `
-                <div class="empty-state" style="color:#e53935; padding: 20px;">
-                    <div style="font-size:30px; margin-bottom:10px;">⚠️</div>
-                    <div style="font-weight:bold; font-size:16px;">無法載入資料</div>
-                    <div style="font-size:13px; color:#555; margin-top:8px;">${err.message}</div>
-                </div>`;
-            }
-        }
-    } finally {
-        isSyncing = false;
-        if (syncBtn) syncBtn.disabled = false;
-        if (globalSel) globalSel.disabled = false;
-        if (main) main.inert = false;
-        if(expBtn) expBtn.disabled=false; if(impBtn) impBtn.disabled=false;
+        rawExpensesList=target.rows||[];
+        await migrateLegacyNonExpenseData(ledger);
+        processAndRenderAll();
+        safeLocalSet(LAST_CHECK_KEY,String(Date.now()));
+        setSyncStatus('雲端已同步 · '+new Date().toLocaleTimeString('zh-TW',{hour:'2-digit',minute:'2-digit'}));
+    }catch(err){
+        console.error('Fetch Data Error:',err);
+        setSyncStatus(isQuotaError(err)?'讀取額度已滿 · 保留本機資料':'同步失敗 · '+err.message,true);
+        if(!hasCache){const list=document.getElementById('expenseList');if(list)list.textContent='無法載入雲端資料，請稍後同步。';}
+    }finally{
+        isSyncing=false;if(syncBtn)syncBtn.disabled=false;if(globalSel)globalSel.disabled=false;
+        if(main)main.inert=false;if(expBtn)expBtn.disabled=false;if(impBtn)impBtn.disabled=false;
     }
 };
 
@@ -3229,7 +3147,7 @@ async function applyCategoryPlan(){
     await writeChunks([...oldSubs,...oldMains],'manage',(b,x)=>b.delete(doc(db,'manageData',x._docId)));
     alert(`分類整理完成，已更新 ${changes} 筆明細。其他欄位不變。`);
   }catch(err){alert('分類整理中斷：'+err.message+'。已完成的批次保留，可再次執行以繼續。');}
-  finally{const keys=getCacheKeys(ledger);localStorage.removeItem(keys.manageSync);localStorage.removeItem(keys.expSync);isSyncing=false;btn.disabled=false;await window.fetchData();refreshBudgetEditor(true);}
+  finally{const keys=getCacheKeys(ledger);localStorage.removeItem(keys.manageSync);localStorage.removeItem(keys.expSync);isSyncing=false;btn.disabled=false;await window.fetchData({manual:true});refreshBudgetEditor(true);}
 }
 function initBudgetUI(){
   document.getElementById('budgetEditGroup').onchange=()=>refreshBudgetEditor();
@@ -3389,7 +3307,15 @@ function financeFormRecord(){
   else{r.debtKind=fVal('financeDebtKind');r.debtName=fVal('financeDebtName').trim();r.amount=fRound(fNum('financeAmount'));if(action==='repay'){const key=fVal('financeDebtSelect');if(!key)throw Error('請先在貸款帳本登記欠款，再選擇還款對象。');const [u,k,n]=JSON.parse(key);if(u!==owner||k!==r.debtKind)throw Error('欠款人或種類不一致。');r.debtName=n;}if(r.debtKind==='貸款'&&action!=='repay'){const category=fVal('financeLoanCategory');if(LOAN_CATEGORIES.includes(category))r.loanCategory=category;}if(!r.debtName||!Number.isFinite(r.amount)||(r.amount<0||r.amount===0&&!(action==='debtOpen'&&r.debtKind==='信用卡')))throw Error('請輸入欠款名稱與正確金額。');if(action==='debtOpen'&&r.debtKind==='信用卡'&&fVal('financeCreditLimit')!==''){r.creditLimit=fNum('financeCreditLimit');if(!Number.isSafeInteger(r.creditLimit)||r.creditLimit<0)throw Error('請輸入非負整數信用額度。');}}
   return r;
 }
-async function latestFinanceRecords(){const snap=await getDocs(collection(db,'manageData'));return snap.docs.map(d=>d.data()).filter(r=>r.type===FINANCE_TYPE&&r.isDeleted!==true);}
+async function latestFinanceRecords(){
+    const meta=await readSyncMeta(),version=Number(meta.manageUpdatedAt||0);
+    if(financeReadCache?.version===version)return financeReadCache.rows.slice();
+    const k=getCacheKeys(currentLedgerName()),cached=safeLocalGetJson(k.manageData,null),ts=Number(localStorage.getItem(k.manageSync)||0);
+    if(Array.isArray(cached)&&ts>0&&ts===version){financeReadCache={version,rows:cached.filter(r=>r.type===FINANCE_TYPE&&!r.isDeleted)};return financeReadCache.rows.slice();}
+    const snap=await getDocs(query(collection(db,'manageData'),where('type','==',FINANCE_TYPE)));
+    financeReadCache={version,rows:snap.docs.map(d=>d.data()).filter(r=>r.type===FINANCE_TYPE&&r.isDeleted!==true)};
+    return financeReadCache.rows.slice();
+}
 async function commitFinanceRecord(r,remove=false){
   const remote=await latestFinanceRecords(),prior=remote.find(x=>x.id===r.id);if((remove||financeEdit?.id===r.id)&&(!prior||prior.updatedAt!==r.updatedAt&&prior.updatedAt!==(financeEdit?.updatedAt||0)))throw Error('這筆明細已被其他裝置修改或刪除，請重新整理後再操作。');
   const next=remote.filter(x=>x.id!==r.id);if(!remove)next.push(r);financeTotals(next,true);
@@ -3405,9 +3331,17 @@ async function commitFinanceRecord(r,remove=false){
   batch.set(doc(db,'manageData',SYNC_META_DOC_ID),{id:SYNC_META_DOC_ID,type:SYNC_META_TYPE,manageUpdatedAt:ts,...((daily||prior&&CASH_ACTIONS.includes(prior.action))?{expenseUpdatedAt:ts}:{})},{merge:true});await batch.commit();
   rawManageList=rawManageList.filter(x=>x.type!==FINANCE_TYPE).concat(remote.filter(x=>x.id!==r.id),remove?[]:[payload]);
   if(currentLedgerName()==='日常帳本'){rawExpensesList=rawExpensesList.filter(x=>String(x.id)!==r.id);if(daily)rawExpensesList.push(daily);}
-  // Invalidate the other ledger's cached expense timestamp so cross-ledger switch always fetches fresh cash entries.
-  if(currentLedgerName()!=='日常帳本'&&(daily||prior&&CASH_ACTIONS.includes(prior.action)))localStorage.removeItem(getCacheKeys('日常帳本').expSync);
-  saveCurrentCache(currentLedgerName());processAndRenderAll();return true;
+  // Patch the existing daily cache; keep its cursor so subsequent sync still checks for other devices' changes.
+  if(currentLedgerName()!=='日常帳本'&&(daily||prior&&CASH_ACTIONS.includes(prior.action))){
+      const c=cachedLedger('日常帳本');if(c.rows!==null){const rows=c.rows.filter(x=>String(x.id)!==r.id);if(daily)rows.push(daily);safeLocalSet(c.k.expData,rows);}
+  }
+  const previousFinanceVersion=financeReadCache?.version;
+  const k=getCacheKeys(currentLedgerName()),cachedManagement=safeLocalGetJson(k.manageData,null),cacheWasCurrent=Array.isArray(cachedManagement)&&previousFinanceVersion>0&&Number(localStorage.getItem(k.manageSync)||0)===previousFinanceVersion;
+  if(cacheWasCurrent)rawManageList=cachedManagement.filter(x=>x.type!==FINANCE_TYPE).concat(financeRecords());
+  saveCurrentCache(currentLedgerName());
+  financeReadCache={version:ts,rows:financeRecords()};
+  if(cacheWasCurrent)saveSyncedArray(k.manageData,k.manageSync,rawManageList,ts);
+  processAndRenderAll();return true;
 }
 async function saveFinanceForm(e){e.preventDefault();const btn=fEl('financeSave');if(btn.disabled)return;btn.disabled=true;try{const r=financeFormRecord();if(financeEdit)r.updatedAt=financeEdit.updatedAt;if(await commitFinanceRecord(r)===false)return;fEl('financeModal').style.display='none';financeEdit=null;alert('交易已儲存，相關帳本金額同步更新。');}catch(err){alert('無法儲存：'+err.message);}finally{btn.disabled=false;}}
 async function deleteFinanceRecord(r){if(!confirm('刪除這筆連動交易？日常帳本的對應款項也會一併移除，持股、欠款或專款餘額將重新計算。'))return;try{financeEdit=null;await commitFinanceRecord(r,true);alert('連動交易已刪除。');}catch(err){alert('刪除失敗：'+err.message);}}
