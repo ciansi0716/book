@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
   <title>家庭記帳</title>
   
-  <link rel="stylesheet" href="style.css?v=15confirm">
+  <link rel="stylesheet" href="style.css?v=22selectlink">
 </head>
 <body>
 
@@ -250,9 +250,10 @@
       <div class="correction-head"><button type="button" class="correction-back" onclick="document.getElementById('adjustBalanceModal').close()">返回</button><strong id="cashCorrectionTitle">校正</strong><span></span></div>
       <div class="correction-grid">
         <div><label>使用者</label><output id="adjUserName" class="correction-readonly"></output></div>
-        <div><label for="adjAccountType">校正帳戶</label><select id="adjAccountType" required onchange="updateAdjustDisplay()"><option value="現金">現金</option><option value="銀行">銀行</option></select></div>
-        <div><label>目前餘額</label><output class="correction-readonly">$<span id="adjSysBalance">0</span></output></div>
-        <div><label for="adjActualBalance">實際總餘額</label><input type="number" id="adjActualBalance" required step="0.01" inputmode="decimal"></div>
+        <div><label for="adjAccountType">校正帳戶</label><select id="adjAccountType" required onchange="updateAdjustDisplay()"><option value="現金">現金</option><option value="銀行">銀行</option><option value="信用卡">信用卡</option></select></div>
+        <div id="adjCardWrap" hidden><label for="adjCardSelect">信用卡</label><select id="adjCardSelect" disabled></select></div>
+        <div id="adjBalanceWrap"><label>目前餘額</label><output class="correction-readonly">$<span id="adjSysBalance">0</span></output></div>
+        <div id="adjActualWrap"><label for="adjActualBalance">實際總餘額</label><input type="number" id="adjActualBalance" required step="0.01" inputmode="decimal"></div>
       </div>
       <div id="adjDiffDisplay" class="correction-diff" aria-live="polite"></div>
       <button type="submit" class="correction-save" id="adjSubmitBtn">儲存</button>
@@ -310,7 +311,7 @@
       <label>交易類型<select id="financeAction"><option value="buy">股票買進</option><option value="sell">股票賣出</option><option value="stockOpen">期初持股（不扣日常餘額）</option><option value="debtOpen">期初欠款（不扣日常餘額）</option><option value="debtAdd">新增欠款（僅增加債務）</option><option value="repay">貸款／信用卡還款</option></select></label>
       <input type="date" id="financeDate" required data-date-original hidden><div class="form-group row"><div class="col"><label><span id="financeOwnerLabel">持有人</span><select id="financeOwner" required></select></label></div><div class="col" id="financePayerWrap"><label>付款人<select id="financePayer"></select></label></div></div>
       <div id="financeStockFields"><div class="form-group row"><div class="col"><label><span class="stock-code-line"><span class="stock-code-title">股票代號</span></span><input id="financeCode" list="stockCodeList" placeholder="0050" maxlength="30"><select id="financeSellCode" hidden disabled></select><datalist id="stockCodeList"></datalist></label></div><div class="col"><label>股票名稱<input id="financeName" placeholder="元大台灣50" maxlength="80"></label></div></div><div class="form-group row"><div class="col"><label>股數<input type="number" id="financeQty" min="1" step="1" inputmode="numeric"><span id="sellAvailable" hidden class="sell-available"></span></label></div><div class="col"><label>每股價格<input type="number" id="financePrice" min="0" step="0.000001"></label></div></div><div class="form-group row"><div class="col"><label>手續費<input type="number" id="financeFee" min="0" step="0.01" value="0"></label></div><div class="col" id="financeTotalWrap"><label>總成本<input type="number" id="financeTotalCost" min="0.01" step="0.01"></label></div><div class="col" id="financeTaxWrap" hidden><label>交易稅<input type="number" id="financeTax" min="0" step="0.01" value="0"></label></div></div></div>
-      <div id="financeDebtFields" hidden><label>欠款類型<select id="financeDebtKind"><option>貸款</option><option>信用卡</option></select></label><label id="financeLoanCategoryWrap" hidden>貸款分類<select id="financeLoanCategory"><option value="">依名稱判斷</option><option>房貸</option><option>車貸</option><option>信貸</option><option>其他貸款</option></select></label><label id="financeDebtNameWrap">貸款／信用卡名稱<input id="financeDebtName" placeholder="例如：車貸、台新信用卡" maxlength="100"></label><label id="financeDebtSelectWrap" hidden>選擇欠款<select id="financeDebtSelect"></select></label><label id="financeAmountLabel">金額（本金及利息合計）<input type="number" id="financeAmount" min="0" step="0.01"></label><label id="financeCreditLimitWrap" hidden>信用卡額度<input type="number" id="financeCreditLimit" min="0" step="1" placeholder="未設定"></label></div>
+      <div id="financeDebtFields" hidden><label>欠款類型<select id="financeDebtKind"><option>貸款</option><option>信用卡</option></select></label><label id="financeLoanCategoryWrap" hidden>貸款分類<select id="financeLoanCategory"><option value="">請選擇</option><option>房貸</option><option>車貸</option><option>信貸</option><option>其他貸款</option></select></label><label id="financeDebtNameWrap">信用卡名稱<input id="financeDebtName" placeholder="例如：國泰、中信" maxlength="100"></label><label id="financeDebtSelectWrap" hidden>選擇欠款<select id="financeDebtSelect"></select></label><label id="financeAmountLabel">金額（本金及利息合計）<input type="number" id="financeAmount" min="0" step="0.01"></label><label id="financeCreditLimitWrap" hidden>信用卡額度<input type="number" id="financeCreditLimit" min="0" step="1" placeholder="未設定"></label></div>
       <div id="financeCashFields" class="form-group" hidden><input type="hidden" id="financeMethod" value="銀行"></div>
       <label>備註<input id="financeMemo" maxlength="500"></label><div id="financePreview" class="finance-preview"></div>
       <button type="submit" id="financeSave" class="submit-btn">儲存</button>
@@ -332,7 +333,17 @@
     </form>
   </dialog>
 
+<dialog id="savingCorrectionDialog" class="correction-entry" aria-labelledby="savingCorrectionTitle">
+<form id="savingCorrectionForm" class="correction-form">
+<div class="correction-head"><button id="savingCorrectionBack" type="button" class="correction-back">返回</button><strong id="savingCorrectionTitle">校正</strong><span></span></div>
+<div class="correction-grid">
+<div><label>使用者</label><output id="savingCorrectionOwner" class="correction-readonly"></output></div>
+<div><label for="savingCorrectionMethod"><span class="saving-required">＊</span>帳戶</label><select id="savingCorrectionMethod" required><option>銀行</option><option>現金</option></select></div>
+<div><label>目前存款</label><output id="savingCorrectionCurrent" class="correction-readonly"></output></div>
+<div><label for="savingCorrectionValue"><span class="saving-required">＊</span>實際餘額</label><input id="savingCorrectionValue" type="number" min="0" step="0.01" inputmode="decimal" required></div>
+</div><button class="correction-save" type="submit" id="savingCorrectionSave">儲存</button>
+</form></dialog>
 <dialog id="editReviewDialog" class="correction-entry" aria-labelledby="editReviewTitle"><div class="correction-form"><div class="correction-head"><button id="editReviewBack" type="button" class="correction-back">返回</button><strong id="editReviewTitle">確認修正</strong><span id="editReviewStep"></span></div><div id="editReviewBody"></div><div class="review-footer"><button id="editReviewPrev" type="button" class="correction-back" hidden>上一步</button><button id="editReviewNext" type="button" class="correction-save">確認修正</button></div></div></dialog>
-<script type="module" src="script.js?v=16lowread"></script>
+<script type="module" src="script.js?v=22selectlink"></script>
 </body>
 </html>

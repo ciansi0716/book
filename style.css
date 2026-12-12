@@ -265,3 +265,11 @@ body:has(.correction-entry[open]){overflow:hidden}
 @media(max-height:460px){.correction-entry{padding:6px 10px}.correction-form{gap:4px}.correction-head strong{font-size:15px}.correction-back{padding:4px 6px}.correction-grid{gap:4px 8px}.correction-grid input,.correction-grid select,.correction-readonly{height:32px}.correction-save{min-height:32px}}
 
 #editReviewBody{display:grid;gap:6px;min-width:0}.review-section{font-size:14px;color:#ad2455}.review-change{background:#fff5f8;border-radius:12px;padding:7px 9px;display:grid;gap:4px;font-size:13px;overflow-wrap:anywhere}.review-change>div{display:grid;grid-template-columns:minmax(0,1fr) 20px minmax(0,1fr);align-items:center;text-align:center;gap:4px}.review-before{color:#777}.review-after{color:#ad2455;font-weight:600}.review-footer{display:flex;gap:7px}.review-footer .correction-save{flex:1}.review-footer .correction-back{min-width:72px}#editReviewStep{text-align:right;font-size:12px;color:#777}@media(max-height:460px){.review-change{padding:4px;font-size:12px}#editReviewBody{gap:3px}}
+
+.saving-required{color:#d32f2f}
+
+/* Daily correction account/card selection */
+#adjustBalanceModal [hidden]{display:none!important}
+
+/* V22: per-card availability and selectable independent links */
+.daily-card-setting{display:flex;justify-content:space-between;align-items:center;gap:6px;padding:7px 2px;border-top:1px solid #f2dce4;font-size:13px}.daily-card-setting>span:first-child{min-width:0;overflow-wrap:anywhere}.daily-card-setting small{display:block;color:#777;font-size:11px}.daily-card-check{display:flex;align-items:center;gap:4px;white-space:nowrap;font-size:12px}.daily-card-check input{width:17px;height:17px;accent-color:#ad2455;margin:0}.review-change>header{display:flex;align-items:center;justify-content:space-between;gap:6px}.review-link-toggle{flex:none;min-width:30px;height:28px;border:1px solid #e6b5c7;border-radius:14px;background:#ffe3ed;color:#ad2455;font-size:18px;font-weight:bold;line-height:1}.review-link-toggle.is-off{background:#eee;color:#666;border-color:#ddd}.review-link-off{background:#f3f3f3}.review-required{font-size:10px;color:#888;white-space:nowrap}.review-change>small{font-size:11px;color:#666}.review-link-off .review-after{color:#666}
