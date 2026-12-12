@@ -3103,7 +3103,7 @@ function refreshLedgerMode(){
   const tab=document.querySelector('[data-target="manage-content-budgets"]');
   if(fin && tab.classList.contains('active'))document.querySelector('[data-target="manage-content-ledgers"]').click();
   tab.hidden=fin;
-  const titles=stock?{'page-funds':['💰','資金'],'page-finance-overview':['📈','持股'],'page-home':['🧾','明細'],'page-finance-extra':['💰','存款'],'page-finance-insights':['📊','損益']}:{'page-funds':['💰','資金'],'page-finance-overview':['🏦','貸款'],'page-finance-extra':['💳','信用卡'],'page-finance-insights':['🧾','還款']};
+  const titles=stock?{'page-funds':['💰','資金'],'page-finance-extra':['💰','存款'],'page-finance-overview':['📈','持股'],'page-home':['🧾','明細'],'page-finance-insights':['📊','損益']}:{'page-funds':['💰','資金'],'page-finance-overview':['🏦','貸款'],'page-finance-extra':['💳','信用卡'],'page-finance-insights':['🧾','還款']};
   const nav=document.querySelector('.bottom-nav');
   const items=[...nav.querySelectorAll('.nav-item')];
   for(const item of items){const t=item.dataset.target;item.hidden=fin?!titles[t]:t.startsWith('page-finance-');if(fin&&titles[t]){item.querySelector('.icon').textContent=titles[t][0];item.querySelector('span').textContent=titles[t][1];item.style.order=Object.keys(titles).indexOf(t);}else{item.style.order='';if(t==='page-home'){item.querySelector('.icon').textContent='📅';item.querySelector('span').textContent='明細';}}}
@@ -3903,11 +3903,11 @@ let v23FitFrame=0,v23FitKey='',v23FitIndex=0;
 function v23Schedule(){if(v23FitFrame)return;v23FitFrame=requestAnimationFrame(()=>{v23FitFrame=0;v23Layout();});}
 function v23Layout(){
  const page=document.querySelector('.page.active'),mode=currentLedgerName();if(!page)return;
- const wanted=page.id==='page-funds'||page.id==='page-finance-extra'&&isFinanceLedger()||page.id==='page-compare'&&mode==='日常帳本';
+ const wanted=page.id==='page-funds'||page.id==='page-finance-extra'&&isFinanceLedger()||page.id==='page-finance-overview'&&mode===LOAN_LEDGER||page.id==='page-compare'&&mode==='日常帳本';
  document.body.classList.toggle('v23-compact',wanted);document.querySelectorAll('.page.v23-fit').forEach(x=>x.classList.toggle('v23-fit',wanted&&x===page));
  if(!wanted){v23FitKey='';document.documentElement.style.removeProperty('--v25-nav-inset');return;}page.classList.add('v23-fit');
  const root=page.id==='page-funds'?fEl('fundsOverview'):page.id==='page-compare'?page:isStockLedger()?fEl('fundPanel'):fEl('financePanel');if(!root||root.hidden)return;
- root.classList.add('v23-fit-root');root.classList.toggle('v24-daily-funds',page.id==='page-funds'&&mode==='日常帳本');root.classList.toggle('v23-loan',page.id==='page-funds'&&mode===LOAN_LEDGER);
+ root.classList.add('v23-fit-root');root.classList.toggle('v28-money',page.id!=='page-compare');root.classList.toggle('v24-daily-funds',page.id==='page-funds'&&mode==='日常帳本');root.classList.toggle('v23-loan',page.id==='page-funds'&&mode===LOAN_LEDGER);
  const key=mode+'|'+page.id;if(key!==v23FitKey){v23FitKey=key;v23FitIndex=0;window.scrollTo(0,0);}
  root.querySelectorAll(':scope > .v23-pager').forEach(x=>x.remove());
  const restore=()=>{for(const x of root.querySelectorAll('[data-v25-split]')){const entry=x._v25Original;if(entry?.marker?.isConnected){entry.marker.replaceWith(entry.item);x.remove();}}for(const x of root.children){x.classList.remove('v23-page-hidden');if(x.dataset.v23Zoom){x.style.removeProperty('zoom');delete x.dataset.v23Zoom;}}};restore();
@@ -3923,7 +3923,7 @@ function v23Layout(){
  const full=()=>blocks().reduce((n,x)=>n+height(x)+4,0)+titleHeight;
  // V26: daily funds always stay together on one page. Measure the actual
  // rendered bottom, rather than estimating extra gaps between every card.
- if(root.classList.contains('v24-daily-funds')){
+ if(root.classList.contains('v28-money')){
   root.classList.remove('v24-fit-tighter','v24-short-viewport');
   root.classList.add('v26-single-funds');
   root.style.removeProperty('max-height');root.style.removeProperty('overflow-y');
@@ -3963,7 +3963,7 @@ function v23Layout(){
 }
 const v23Funds=renderFundsOverview;renderFundsOverview=function(...a){v23Funds(...a);const el=fEl('fundsOverview');el.classList.toggle('v23-loan',currentLedgerName()===LOAN_LEDGER);v23MoneyStyle(el);v23Schedule();};
 const v23Fund=renderFundPanel;renderFundPanel=function(...a){v23Fund(...a);v23MoneyStyle(fEl('fundPanel'));v23Schedule();};
-const v23Finance=renderFinancePanel;renderFinancePanel=function(...a){v23Finance(...a);v23MoneyStyle(fEl('financePanel'));v23Schedule();};
+const v23Finance=renderFinancePanel;renderFinancePanel=function(...a){v23Finance(...a);const el=fEl('financePanel');if(isStockLedger()){el.classList.remove('v28-money','v26-single-funds','v23-fit-root');el.style.removeProperty('max-height');el.style.removeProperty('overflow-y');el.style.removeProperty('--fund-space');}v23MoneyStyle(el);v23Schedule();};
 const v23Insights=renderFinanceInsights;renderFinanceInsights=function(...a){v23Insights(...a);v23MoneyStyle(fEl('financeInsights'));};
 const v23Compare=window.renderComparePage;window.renderComparePage=function(...a){const page=fEl('page-compare');page.querySelectorAll(':scope > .v23-summary-part,:scope > .v23-pager').forEach(x=>x.remove());page.querySelectorAll('.v23-page-hidden').forEach(x=>x.classList.remove('v23-page-hidden'));v23Compare(...a);v23Schedule();};
 window.addEventListener('resize',v23Schedule);window.visualViewport?.addEventListener('resize',v23Schedule);document.querySelector('.bottom-nav').addEventListener('click',v23Schedule);fEl('settingsBtn').addEventListener('click',v23Schedule);document.addEventListener('DOMContentLoaded',v23Schedule);

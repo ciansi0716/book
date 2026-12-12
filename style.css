@@ -404,3 +404,51 @@ body.v23-compact .bottom-nav{bottom:var(--v25-nav-inset,0px);}
 #fundsOverview.v24-daily-funds .daily-credit-details[hidden]{display:none!important;}
 #fundsOverview.v24-daily-funds .daily-credit-details{margin:0;padding:2px 0 0;border:0;}
 #fundsOverview.v24-daily-funds .daily-credit-details .daily-card-setting{border:0;}
+
+/* V28: shared funds, savings and debt page typography and spacing. */
+:is(#fundsOverview,#fundPanel,#financePanel).v28-money{padding:10px 11px;}
+:is(#fundsOverview,#fundPanel,#financePanel).v28-money,:is(#fundsOverview,#fundPanel,#financePanel).v28-money *{font-size:15px!important;line-height:1.4;}
+:is(#fundsOverview,#fundPanel,#financePanel).v28-money .section-title{padding-bottom:8px;margin-bottom:9px;}
+:is(#fundsOverview,#fundPanel,#financePanel).v28-money .fund-owner-card{padding:10px 0 12px;margin:0 0 9px;}
+:is(#fundsOverview,#fundPanel,#financePanel).v28-money .fund-all-card{padding:11px 9px;margin-bottom:10px;border-radius:10px;}
+:is(#fundsOverview,#fundPanel,#financePanel).v28-money .fund-owner-head{gap:7px;margin:0 0 9px;min-height:32px;flex-wrap:wrap;}
+:is(#fundsOverview,#fundPanel,#financePanel).v28-money .fund-owner-total{gap:6px;align-items:center;}
+:is(#fundsOverview,#fundPanel,#financePanel).v28-money .fund-owner-grid{gap:7px;}
+:is(#fundsOverview,#fundPanel,#financePanel).v28-money .fund-owner-grid>div{padding:9px 7px;border-radius:8px;}
+:is(#fundsOverview,#fundPanel,#financePanel).v28-money .fund-owner-grid strong{margin-top:5px;line-height:1.4;}
+:is(#fundsOverview,#fundPanel,#financePanel).v28-money .finance-small-btn{padding:6px 10px;min-height:33px;}
+:is(#fundsOverview,#fundPanel,#financePanel).v28-money .fund-owner-card{padding:var(--fund-space) 0; margin:0 0 var(--fund-space);}
+:is(#fundsOverview,#fundPanel,#financePanel).v28-money .fund-all-card{padding:var(--fund-space) 9px;}
+:is(#fundsOverview,#fundPanel,#financePanel).v28-money .fund-owner-head{margin-bottom:var(--fund-space);min-height:32px;}
+:is(#fundsOverview,#fundPanel,#financePanel).v28-money .fund-owner-grid{gap:var(--fund-space);}
+:is(#fundsOverview,#fundPanel,#financePanel).v28-money .fund-owner-grid>div{padding:var(--fund-space) 7px;}
+:is(#fundsOverview,#fundPanel,#financePanel).v28-money{--fund-space:8px;}
+:is(#fundsOverview,#fundPanel,#financePanel).v28-money .section-title{padding-bottom:var(--fund-space);margin-bottom:var(--fund-space);}
+:is(#fundsOverview,#fundPanel,#financePanel).v28-money .fund-owner-card{margin-bottom:var(--fund-space);}
+:is(#fundsOverview,#fundPanel,#financePanel).v28-money .fund-owner-head{min-height:30px;}
+:is(#fundsOverview,#fundPanel,#financePanel).v28-money .fund-owner-grid strong{margin-top:3px;}
+:is(#fundsOverview,#fundPanel,#financePanel).v28-money.v26-single-funds .fund-owner-card{margin-bottom:calc(var(--fund-space) / 2);}
+:is(#fundsOverview,#fundPanel,#financePanel).v28-money.v26-single-funds .fund-owner-card:last-child{margin-bottom:0;}
+:is(#fundsOverview,#fundPanel,#financePanel).v28-money.v26-single-funds .fund-owner-head{min-height:29px;}
+:is(#fundsOverview,#fundPanel,#financePanel).v28-money.v26-single-funds .finance-small-btn{padding:4px 10px;min-height:29px;}
+:is(#fundsOverview,#fundPanel,#financePanel).v28-money.v26-single-funds .fund-owner-grid>div{padding:var(--fund-space) 7px;}
+:is(#fundsOverview,#fundPanel,#financePanel).v28-money{box-sizing:border-box;--fund-space:8px;}
+:is(#fundsOverview,#fundPanel,#financePanel).v28-money .fund-owner-card:last-child{margin-bottom:0;}
+#financePanel.v28-money .portfolio-owner{margin:0 0 var(--fund-space);border-radius:10px;box-shadow:none;}
+#financePanel.v28-money .portfolio-owner:last-child{margin-bottom:0;}
+#financePanel.v28-money .portfolio-head{padding:var(--fund-space) 9px;min-height:29px;gap:7px;}
+#financePanel.v28-money .portfolio-list{padding:0 9px;}
+#financePanel.v28-money .debt-summary .portfolio-list{padding:var(--fund-space) 9px;}
+#financePanel.v28-money .portfolio-item{padding:var(--fund-space) 0;}
+#financePanel.v28-money .debt-item-top{gap:7px;margin:0 0 var(--fund-space);}
+#financePanel.v28-money .debt-name{margin:0;}
+#financePanel.v28-money .portfolio-metrics{gap:var(--fund-space);}
+#financePanel.v28-money .portfolio-metrics>div{padding:var(--fund-space) 7px;border-radius:8px;}
+#financePanel.v28-money .portfolio-metrics span{margin:0 0 3px;}
+#financePanel.v28-money .debt-metrics-single .portfolio-metrics span{margin:0;}
+#financePanel.v28-money .portfolio-metrics strong{letter-spacing:normal;}
+#financePanel.v28-money .portfolio-empty{padding:var(--fund-space) 0;}
+#financePanel.v28-money .loan-head-right{gap:7px;}
+
+/* Match the outer margins of daily funds on the other money pages. */
+.page.v23-fit:has(.v28-money){padding:8px 10px 0!important;}
