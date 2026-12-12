@@ -273,3 +273,66 @@ body:has(.correction-entry[open]){overflow:hidden}
 
 /* V22: per-card availability and selectable independent links */
 .daily-card-setting{display:flex;justify-content:space-between;align-items:center;gap:6px;padding:7px 2px;border-top:1px solid #f2dce4;font-size:13px}.daily-card-setting>span:first-child{min-width:0;overflow-wrap:anywhere}.daily-card-setting small{display:block;color:#777;font-size:11px}.daily-card-check{display:flex;align-items:center;gap:4px;white-space:nowrap;font-size:12px}.daily-card-check input{width:17px;height:17px;accent-color:#ad2455;margin:0}.review-change>header{display:flex;align-items:center;justify-content:space-between;gap:6px}.review-link-toggle{flex:none;min-width:30px;height:28px;border:1px solid #e6b5c7;border-radius:14px;background:#ffe3ed;color:#ad2455;font-size:18px;font-weight:bold;line-height:1}.review-link-toggle.is-off{background:#eee;color:#666;border-color:#ddd}.review-link-off{background:#f3f3f3}.review-required{font-size:10px;color:#888;white-space:nowrap}.review-change>small{font-size:11px;color:#666}.review-link-off .review-after{color:#666}
+
+/* V23: compact money pages with visible paging rather than vertical scrolling. */
+body.v23-compact{overflow:hidden;overscroll-behavior-y:none;}
+.v23-fit{padding:4px 8px 0!important;min-height:0;}
+.v23-fit .list-section{padding:6px 8px;margin:0!important;box-shadow:none;}
+.v23-fit .section-title{font-size:14px;padding-bottom:4px;margin:0 0 4px;}
+.v23-fit .fund-owner-card{padding:4px 0 5px;margin:0;border-bottom:1px solid #eee;}
+.v23-fit .fund-all-card{padding:5px 6px;border-radius:8px;}
+.v23-fit .fund-owner-head{gap:5px;margin:0 0 4px;min-height:26px;}
+.v23-fit .fund-owner-head>strong{font-size:14px;}
+.v23-fit .fund-owner-total{display:flex;align-items:baseline;gap:5px;}
+.v23-fit .fund-owner-total strong,.v23-fit .fund-all-card .fund-owner-total strong{font-size:17px;line-height:1.1;}
+.v23-fit .fund-owner-grid{gap:4px;}
+.v23-fit .fund-owner-grid>div{padding:5px 6px;}
+.v23-fit .fund-owner-grid span{font-size:11px;line-height:1.15;}
+.v23-fit .fund-owner-grid strong{font-size:15px;margin-top:3px;line-height:1.15;}
+.v23-fit .finance-small-btn{padding:4px 8px;line-height:1.15;font-size:12px;min-height:25px;}
+.v23-fit .fund-rent-row{margin:3px 0 0;padding:3px 5px;font-size:12px;}
+.v23-fit .fund-rent-row strong{font-size:13px;}
+.v23-fit .daily-card-setting{padding:3px 0;font-size:12px;line-height:1.1;min-height:23px;}
+.v23-fit .daily-card-setting small{display:inline;margin-left:4px;font-size:11px;}
+.v23-fit .daily-card-check{font-size:11px;}
+.v23-fit .portfolio-owner{margin:0 0 3px;border-radius:9px;box-shadow:none;}
+.v23-fit .portfolio-head{padding:5px 8px;font-size:14px;min-height:28px;}
+.v23-fit .portfolio-head strong{font-size:16px;}
+.v23-fit .portfolio-list{padding:0 7px;}
+.v23-fit .portfolio-item{padding:4px 0;}
+.v23-fit .portfolio-metrics{gap:4px;}
+.v23-fit .portfolio-metrics>div{padding:4px 3px;}
+.v23-fit .portfolio-metrics span{font-size:11px;margin:0;}
+.v23-fit .portfolio-metrics strong{font-size:13px;}
+.v23-fit .debt-item-top,.v23-fit .debt-name{margin:0 0 3px;}
+.v23-fit .debt-name{font-size:13px;}
+.v23-fit .portfolio-empty{padding:5px;}
+.v23-fit .debt-summary .portfolio-list{padding:4px 7px;}
+.v23-fit .debt-actions button{padding:3px 8px;}
+#page-compare.v23-fit .chart-header-area{margin-bottom:4px!important;padding:6px!important;}
+#page-compare.v23-fit .chart-filter-row{margin-bottom:3px!important;gap:3px!important;}
+#page-compare.v23-fit select,#page-compare.v23-fit .select-box{font-size:12px!important;height:28px!important;padding:3px 6px!important;}
+#page-compare.v23-fit label{font-size:11px!important;padding:2px!important;}
+#page-compare.v23-fit #compareChartArea{height:clamp(128px,28dvh,220px)!important;margin-top:3px!important;}
+#page-compare.v23-fit #compareChartArea svg{display:block;width:100%;height:100%;}
+#page-compare.v23-fit .compare-card{padding:6px 8px;margin:0 0 3px!important;}
+#page-compare.v23-fit .compare-card-title{font-size:13px;padding:0 0 3px;margin:0 0 3px;}
+#page-compare.v23-fit .compare-row{padding:2px 0!important;margin:0 0 2px!important;}
+#page-compare.v23-fit .compare-val-main{font-size:17px;}
+#page-compare.v23-fit .compare-label,#page-compare.v23-fit .compare-sub-label,#page-compare.v23-fit .compare-diff{font-size:12px;}
+.v23-pager{display:flex;justify-content:center;align-items:center;gap:12px;padding:4px 0;font-size:12px;min-height:33px;}
+.v23-pager button{border:1px solid #e7becd;background:white;color:#963054;border-radius:999px;font-size:12px;padding:4px 12px;min-height:26px;}
+.v23-pager button:disabled{opacity:.35;}
+.v23-fit .v23-page-hidden{display:none!important;}
+.v23-card-setting-block{padding:5px 7px;border:1px solid #eee;border-radius:8px;}
+.v23-card-setting-block>strong{font-size:13px;}
+.v23-debt-money,#fundsOverview.v23-loan .fund-owner-total strong,#fundsOverview.v23-loan .fund-owner-grid strong{color:#c62828!important;}
+.v23-debt-choice{width:min(90vw,360px);padding:14px;border:0;border-radius:18px;box-shadow:0 8px 30px #0003;}
+.v23-debt-choice::backdrop{background:#0006;}
+.v23-debt-choice label{display:block;margin:10px 0;}
+.v23-debt-choice select{width:100%;border-radius:999px;padding:8px;}
+.budget-expand{display:flex;align-items:center;gap:4px;text-align:left;flex:1;min-width:0;background:transparent;border:0;color:#333;font-size:14px;font-weight:600;padding:5px 0;cursor:pointer;}
+.budget-expand span{color:#963054;}
+.budget-edit-subs{padding:3px 10px 7px 24px;color:#666;font-size:13px;line-height:1.6;border-bottom:1px solid #eee;}
+.budget-edit-subs[hidden]{display:none!important;}
+#page-compare.v23-fit{min-height:0!important;height:auto!important;}
