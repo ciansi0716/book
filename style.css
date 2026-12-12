@@ -452,3 +452,6 @@ body.v23-compact .bottom-nav{bottom:var(--v25-nav-inset,0px);}
 
 /* Match the outer margins of daily funds on the other money pages. */
 .page.v23-fit:has(.v28-money){padding:8px 10px 0!important;}
+
+/* V29 card limit feedback: keep visible in the compact entry form. */
+.credit-guard-note{font-size:12px;line-height:1.35;color:#16803c;margin:3px 0 0;overflow-wrap:anywhere}.credit-guard-note[hidden]{display:none!important}.credit-guard-error{color:#c62828!important;font-weight:600}#entryBody #expenseForm input[name="amount"]:read-only{background:#f1f1f1;color:#777;cursor:not-allowed}#entryBody #expenseForm input[name="amount"]:invalid:not(:placeholder-shown):not(:read-only){outline-color:#c62828}
