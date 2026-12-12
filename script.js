@@ -2013,11 +2013,21 @@ window.openChartDetail = function(label, source = "original") {
     document.getElementById('pageChartDetailTitle').textContent = label + '明細';
     const listEl = document.getElementById('pageChartDetailList');
     const esc = budgetEscape;
-    const people = name => `<span class="v31-person" style="${getUserColorStyle(name)}">${esc(name)}</span>`;
-    const pay = method => {
-        const colors = {'信用卡':['💳','#1565c0','#e3f2fd'],'銀行':['🏦','#2e7d32','#e8f5e9'],'現金':['💵','#e65100','#fff3e0']};
-        const [icon,color,bg] = colors[method] || ['','#555','#eee'];
-        return method ? `<span class="v31-pay" style="color:${color};background:${bg}">${icon} ${esc(method)}</span>` : '';
+    const people = name => `<span class="detail-user-tag v31-person" style="${getUserColorStyle(name)}">${esc(name)}</span>`;
+    const pay = e => {
+        const badges = {
+            '信用卡':['💳 信用卡','#1565c0','#e3f2fd','#bbdefb'],
+            '銀行':['🏦 銀行','#2e7d32','#e8f5e9','#c8e6c9'],
+            '現金':['💵 現金','#e65100','#fff3e0','#ffe0b2'],
+            '內部轉帳':['🔄 內部轉帳','#7b1fa2','#f3e5f5','#e1bee7'],
+            '現金存入':['💵 ➔ 🏦 現金存入','#2e7d32','#e8f5e9','#c8e6c9'],
+            '現金轉出':['🏦 ➔ 💵 現金轉出','#e65100','#fff3e0','#ffe0b2'],
+            '系統結帳':['📝 系統結帳','#006064','#e0f7fa','#b2ebf2']
+        };
+        const method = isTransferRecord(e) ? '內部轉帳' : isCashDepositRecord(e) ? '現金存入' : isCashWithdrawRecord(e) ? '現金轉出' : isCheckoutRecord(e) ? '系統結帳' : e.payMethod;
+        if (!method) return '';
+        const [text,color,bg,border] = badges[method] || [method,'#555','#eee','#ddd'];
+        return `<span class="detail-project-tag v31-pay" style="color:${color};background:${bg};border-color:${border}">${esc(text)}</span>`;
     };
     listEl.innerHTML = filtered.length ? [...filtered].sort((a,b)=>String(b.date).localeCompare(String(a.date))).map(e=>{
         const targets = e.parsedTargets || [];
@@ -2033,7 +2043,7 @@ window.openChartDetail = function(label, source = "original") {
         const amountText = (signed<0?'-':signed>0?'+':'')+'$'+Math.abs(signed).toLocaleString('zh-TW',{maximumFractionDigits:2});
         const cls = signed<0?'v31-negative':signed>0?'v31-positive':'v31-zero';
         const date = String(e.date||'').replace(/-/g,'/');
-        return `<article class="v31-entry"><div class="v31-line"><time class="v31-date" datetime="${esc(e.date)}">${esc(date)}</time><span class="v31-icon">${esc(getIcon(e.mainCategory,'大分類'))}</span><span class="v31-sub" title="${esc(e.subCategory)}">${esc(e.subCategory)}</span><span class="v31-tags">${pay(e.payMethod)}${e.user?people(e.user):''}${targetHtml}</span><span class="v31-amount ${cls}">${amountText}</span></div>${e.content?`<div class="v31-note">${esc(e.content)}</div>`:''}</article>`;
+        return `<article class="v31-entry"><div class="v31-line"><time class="v31-date" datetime="${esc(e.date)}">${esc(date)}</time><span class="cat-emoji v31-icon">${esc(e.mainCategory===NON_EXPENSE_MAIN?getIcon(e.subCategory,'小分類'):getIcon(e.mainCategory,'大分類'))}</span><span class="detail-tag v31-sub" title="${esc(e.subCategory)}">${esc(e.subCategory)}</span><span class="v31-tags">${pay(e)}${e.user?people(e.user):''}${targetHtml}</span><span class="v31-amount ${cls}">${amountText}</span></div>${e.content?`<div class="v31-note">${esc(e.content)}</div>`:''}</article>`;
     }).join('') : '<div class="empty-state">無明細資料</div>';
     document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
     document.getElementById('page-chart-detail').classList.add('active');
