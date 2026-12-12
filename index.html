@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
   <title>家庭記帳</title>
   
-  <link rel="stylesheet" href="style.css?v=36detailedit">
+  <link rel="stylesheet" href="style.css?v=37amortcarry">
 </head>
 <body>
 
@@ -171,7 +171,7 @@
           <div class="section-header"><span>每月預算上限</span></div>
           
           <div class="budget-edit-head"><label>被使用者<select id="budgetEditGroup"><option>老婆</option><option>老公</option><option>共用</option></select></label><label>週期開始日<select id="budgetStartDay"><option value="1">1 日</option><option value="2">2 日</option><option value="3">3 日</option><option value="4">4 日</option><option value="5">5 日</option><option value="6">6 日</option><option value="7">7 日</option><option value="8">8 日</option><option value="9">9 日</option><option value="10">10 日</option><option value="11">11 日</option><option value="12">12 日</option><option value="13">13 日</option><option value="14">14 日</option><option value="15">15 日</option><option value="16">16 日</option><option value="17">17 日</option><option value="18">18 日</option><option value="19">19 日</option><option value="20">20 日</option><option value="21">21 日</option><option value="22">22 日</option><option value="23">23 日</option><option value="24">24 日</option><option value="25">25 日</option><option value="26">26 日</option><option value="27">27 日</option><option value="28">28 日</option></select></label></div>
-          <div id="budgetEditor"></div><div id="budgetEditTotal" class="budget-edit-total"></div>
+          <div class="budget-carry-setting"><label>預算結轉起始月份<input id="budgetCarryStart" type="month" min="1900-01" required></label></div><div id="budgetEditor"></div><div id="budgetEditTotal" class="budget-edit-total"></div>
           <button id="budgetSaveBtn" class="submit-btn" type="button">儲存</button>
         </div>
         <div id="manage-content-users" class="manage-content active">
@@ -290,6 +290,7 @@
         </div>
         <div class="form-group" id="dailyCardWrap" hidden><label id="dailyCardLabel">信用卡銀行</label><select id="dailyCardSelect"></select><div class="budget-note" id="dailyCardNote"></div></div><div class="form-group"><label>專案 (選填) <span class="quick-add" onclick="quickAdd('專案')">➕新增</span></label><select id="project" name="project"><option value="">無</option></select></div>
         
+        <div class="form-group" id="amortWrap" hidden><label class="amort-check"><input type="checkbox" id="amortEnabled"> 分月攤平（折舊）</label><div id="amortFields" hidden><label for="amortMonths">攤平月數</label><input id="amortMonths" type="number" min="2" max="120" step="1" value="12" inputmode="numeric" disabled><div id="amortPreview" class="budget-note"></div></div></div>
         <!-- 備註與已還款狀態 -->
         <div class="form-group row" style="align-items: center;">
           <div class="col" style="flex: 2;"><label>備註</label><input type="text" name="content"></div>
@@ -342,6 +343,6 @@
 </div><button class="correction-save" type="submit" id="savingCorrectionSave">儲存</button>
 </form></dialog>
 <dialog id="editReviewDialog" class="correction-entry" aria-labelledby="editReviewTitle"><div class="correction-form"><div class="correction-head"><button id="editReviewBack" type="button" class="correction-back">返回</button><strong id="editReviewTitle">確認修正</strong><span id="editReviewStep"></span></div><div id="editReviewBody"></div><div class="review-footer"><button id="editReviewPrev" type="button" class="correction-back" hidden>上一步</button><button id="editReviewNext" type="button" class="correction-save">確認修正</button></div></div></dialog>
-<script type="module" src="script.js?v=36detailedit"></script>
+<script type="module" src="script.js?v=37amortcarry"></script>
 </body>
 </html>
