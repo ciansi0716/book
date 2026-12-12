@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
   <title>家庭記帳</title>
   
-  <link rel="stylesheet" href="style.css?v=30sharedbudget">
+  <link rel="stylesheet" href="style.css?v=31chartdetail">
 </head>
 <body>
 
@@ -204,9 +204,9 @@
 
     <!-- 統計的子分類明細頁 -->
     <div id="page-chart-detail" class="page">
-      <div style="display: flex; align-items: center; margin-bottom: 15px;">
-        <button id="backToChartBtn" class="icon-btn-gray" style="font-size: 16px; margin-right: 10px; background: #e0e0e0; padding: 6px 12px; border-radius: 20px;">返回</button>
-        <h3 id="pageChartDetailTitle" style="margin: 0; color: var(--primary);">分類明細</h3>
+      <div class="v31-detail-head">
+        <button id="backToChartBtn" type="button" class="icon-btn-gray">返回</button>
+        <h3 id="pageChartDetailTitle">分類明細</h3>
       </div>
       <div class="list-section"><div id="pageChartDetailList" class="expense-list"></div></div>
     </div>
@@ -342,6 +342,6 @@
 </div><button class="correction-save" type="submit" id="savingCorrectionSave">儲存</button>
 </form></dialog>
 <dialog id="editReviewDialog" class="correction-entry" aria-labelledby="editReviewTitle"><div class="correction-form"><div class="correction-head"><button id="editReviewBack" type="button" class="correction-back">返回</button><strong id="editReviewTitle">確認修正</strong><span id="editReviewStep"></span></div><div id="editReviewBody"></div><div class="review-footer"><button id="editReviewPrev" type="button" class="correction-back" hidden>上一步</button><button id="editReviewNext" type="button" class="correction-save">確認修正</button></div></div></dialog>
-<script type="module" src="script.js?v=30sharedbudget"></script>
+<script type="module" src="script.js?v=31chartdetail"></script>
 </body>
 </html>

@@ -925,6 +925,7 @@ function initUI() {
         document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
         document.getElementById('page-charts').classList.add('active');
         document.getElementById('headerTitle').innerText = '統計分析';
+        window.scrollTo(0,v31ChartScroll);
     };
 
     document.querySelectorAll('.manage-tabs .tab-item').forEach(tab => {
@@ -1826,7 +1827,7 @@ window.renderChart = function() {
             effectiveAmt = 0;
             let matchedTargets = tUsers.filter(tu => selectedTargets.includes(tu));
             matchedTargets.forEach(tu => {
-                if (tu === '共用') {
+                if (tu === '共用' && selectedTargets.length > 1) {
                     effectiveAmt += amt / 2; // 共用的金額強制除以2算入
                 } else {
                     effectiveAmt += splitAmt;
@@ -1912,7 +1913,7 @@ window.renderChart = function() {
 
         return `
             <div class="custom-bar-row" style="margin-bottom:24px;">
-                <div class="bar-labels" style="align-items:center; cursor:pointer;" onclick="openChartDetail('${mainName}')">
+                <div class="bar-labels" style="align-items:center; cursor:pointer;" data-v31-chart-detail="${budgetEscape(mainName)}">
                     <div style="display:flex; align-items:center;">${displayLabel}</div>
                     <span class="bar-value" style="color:${barColor};">${displayVal} <span style="font-size:12px; color:#999;">▶</span></span>
                 </div>
@@ -1922,10 +1923,14 @@ window.renderChart = function() {
                 </div>
             </div>`;
     }).join('');
+    container.querySelectorAll('[data-v31-chart-detail]').forEach(el=>el.onclick=()=>window.openChartDetail(el.dataset.v31ChartDetail));
 };
 
 let chartDetailSource = "original";
+let v31ChartScroll = 0;
 window.openChartDetail = function(label, source = "original") {
+    const entering = !document.getElementById('page-chart-detail').classList.contains('active');
+    if (entering) v31ChartScroll = window.scrollY;
     currentChartDetailLabel = label;
     chartDetailSource = source;
     const budgetDetailActive = source === "budget" && mergedBudgetActive();
@@ -2005,99 +2010,34 @@ window.openChartDetail = function(label, source = "original") {
 
     filtered = budgetDetailActive ? validExpenseData.filter(e => mappedCategory(e) === label && budgetExpenseAmount(e,budgetDetailContext.groups,budgetDetailContext.config,budgetDetailContext.month) !== 0) : filtered.filter(e => (e.mainCategory || '未分類') === label);
 
-    let headerIcon = `<span class="cat-emoji">${getIcon(label, '大分類')}</span>`;
-    document.getElementById('pageChartDetailTitle').innerHTML = `${headerIcon} ${label} - 明細`;
-    
+    document.getElementById('pageChartDetailTitle').textContent = label + '明細';
     const listEl = document.getElementById('pageChartDetailList');
-
-    if(filtered.length === 0) {
-        listEl.innerHTML = '<div class="empty-state">無明細資料</div>';
-    } else {
-        listEl.innerHTML = filtered.map(e => {
-            const color = e.type === '收入' ? '#4CAF50' : '#ef5350';
-            const sign = e.type === '收入' ? '+' : '-';
-            const userStyle = getUserColorStyle(e.user);
-            
-            let tUsers = e.parsedTargets || [];
-            let isShared = e.isShared;
-
-            let targetHtml = '';
-            let nonSelfTargets = tUsers.filter(tu => tu !== e.user);
-            if (nonSelfTargets.length > 0) {
-                targetHtml = `<span style="color:#aaa; font-size:10px; margin:0 2px;">▶</span>` +
-                             nonSelfTargets.map(tu => `<span class="detail-user-tag" style="${getUserColorStyle(tu)}">${tu}</span>`).join('<span style="margin:0 2px;"></span>');
-            }
-            
-            let projectHtml = e.project ? `<span class="detail-project-tag">★ ${e.project}</span>` : '';
-
-            let splitAmt = Number(e.amount) / Math.max(tUsers.length, 1);
-            let displayAmt = Number(e.amount);
-
-            if (selectedTargets.length > 0 && !selectedTargets.includes('全被使用者')) {
-                displayAmt = 0;
-                let matchedTargets = tUsers.filter(tu => selectedTargets.includes(tu));
-                matchedTargets.forEach(tu => {
-                    if (tu === '共用') {
-                        displayAmt += Number(e.amount) / 2;
-                    } else {
-                        displayAmt += splitAmt;
-                    }
-                });
-            }
-
-            if (budgetDetailActive) displayAmt = budgetExpenseAmount(e,budgetDetailContext.groups,budgetDetailContext.config,budgetDetailContext.month);
-
-            // 🌟 統計明細中的還款勾選框 (整合在第一行標籤列)
-            let repayBadge = '';
-            if (isShared && !isTransferRecord(e) && !isCheckoutRecord(e) && !isCashDepositRecord(e) && !isCashWithdrawRecord(e)) {
-                let isRepaid = e.isRepaidBool;
-                let statusText = isRepaid ? '已還' : '未還';
-                let statusColor = isRepaid ? '#4CAF50' : '#ef5350';
-                
-                repayBadge = `
-                <label style="display:inline-flex; align-items:center; gap:4px; cursor:pointer; margin:0 0 0 6px;">
-                    <input type="checkbox" style="width:14px; height:14px; margin:0; cursor:pointer;" ${isRepaid ? 'checked' : ''} onchange="toggleRepayStatus('${e.id}', ${isRepaid})">
-                    <span style="color:${statusColor}; font-weight:bold; font-size:13.5px;">${statusText}</span>
-                </label>`;
-            }
-
-            // 🌟 備註純文字靠左對齊，無圖示無外框
-            let contentHtml = '';
-            if (e.content) {
-                contentHtml = `<div style="margin-top:6px; font-size:13.5px; color:#333; line-height:1.4;">${e.content}</div>`;
-            }
-
-            return `
-            <div style="padding:12px 0; border-bottom:1px solid #f0f0f0;">
-                <div style="display:flex; justify-content:space-between; align-items:flex-start;">
-                    <div style="flex:1;">
-                        <div style="display:flex; align-items:center; flex-wrap:wrap; gap:5px;">
-                            <span style="font-size:13px; font-weight:bold; color:#666; margin-right:5px;">${window.formatSlashDate(e.date)}</span>
-                            <span class="detail-tag">${e.subCategory}</span>
-                            ${projectHtml}
-                            <span class="detail-user-tag" style="${userStyle}">${e.user}</span>
-                            ${targetHtml}
-                            ${repayBadge}
-                        </div>
-                        ${contentHtml}
-                    </div>
-                    <div style="text-align:right; min-width:70px;">
-                        <div style="color:${color}; font-weight:bold; font-size:16px; margin-bottom:8px;">
-                            ${sign}$${displayAmt.toLocaleString()}
-                            ${displayAmt !== Number(e.amount) ? `<div style="font-size:10px; color:#999; margin-top:2px;">(總額 $${Number(e.amount).toLocaleString()})</div>` : ''}
-                        </div>
-                        <div style="display:flex; gap:8px; justify-content:flex-end;">
-                            <button class="icon-btn-gray" style="font-size:13px; background:#f5f5f5; padding:4px 8px; border-radius:4px;" onclick="editExpense('${e.id}')">✎</button>
-                            <button class="icon-btn-red" style="font-size:13px; background:#ffebee; padding:4px 8px; border-radius:4px;" onclick="deleteExpense('${e.id}')">✕</button>
-                        </div>
-                    </div>
-                </div>
-            </div>`;
-        }).join('');
-    }
-
+    const esc = budgetEscape;
+    const people = name => `<span class="v31-person" style="${getUserColorStyle(name)}">${esc(name)}</span>`;
+    const pay = method => {
+        const colors = {'信用卡':['💳','#1565c0','#e3f2fd'],'銀行':['🏦','#2e7d32','#e8f5e9'],'現金':['💵','#e65100','#fff3e0']};
+        const [icon,color,bg] = colors[method] || ['','#555','#eee'];
+        return method ? `<span class="v31-pay" style="color:${color};background:${bg}">${icon} ${esc(method)}</span>` : '';
+    };
+    listEl.innerHTML = filtered.length ? [...filtered].sort((a,b)=>String(b.date).localeCompare(String(a.date))).map(e=>{
+        const targets = e.parsedTargets || [];
+        const other = targets.filter(t=>t!==e.user);
+        const targetHtml = other.length ? `<span class="v31-arrow">▶</span>${other.map(people).join('')}` : '';
+        const amt = Number(e.amount)||0;
+        let displayAmt = amt;
+        if (selectedTargets.length && !selectedTargets.includes('全被使用者')) {
+            displayAmt = targets.filter(t=>selectedTargets.includes(t)).reduce((n,t)=>n+(t==='共用'&&selectedTargets.length>1 ? amt/2 : amt/Math.max(targets.length,1)),0);
+        }
+        if (budgetDetailActive) displayAmt = budgetExpenseAmount(e,budgetDetailContext.groups,budgetDetailContext.config,budgetDetailContext.month);
+        const signed = e.type==='收入' ? displayAmt : -displayAmt;
+        const amountText = (signed<0?'-':signed>0?'+':'')+'$'+Math.abs(signed).toLocaleString('zh-TW',{maximumFractionDigits:2});
+        const cls = signed<0?'v31-negative':signed>0?'v31-positive':'v31-zero';
+        const date = String(e.date||'').replace(/-/g,'/');
+        return `<article class="v31-entry"><div class="v31-line"><time class="v31-date" datetime="${esc(e.date)}">${esc(date)}</time><span class="v31-icon">${esc(getIcon(e.mainCategory,'大分類'))}</span><span class="v31-sub" title="${esc(e.subCategory)}">${esc(e.subCategory)}</span><span class="v31-tags">${pay(e.payMethod)}${e.user?people(e.user):''}${targetHtml}</span><span class="v31-amount ${cls}">${amountText}</span></div>${e.content?`<div class="v31-note">${esc(e.content)}</div>`:''}</article>`;
+    }).join('') : '<div class="empty-state">無明細資料</div>';
     document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
     document.getElementById('page-chart-detail').classList.add('active');
+    if (entering) window.scrollTo(0,0);
 };
 
 // ==========================================
