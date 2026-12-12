@@ -3504,6 +3504,7 @@ function fundOverviewTotal(r){
   const known=r.items.filter(x=>x.known),complete=r.items.every(x=>x.complete);
   return {value:known.reduce((a,x)=>a+x.value,0),known:known.length>0,complete};
 }
+const expandedDailyCreditOwners=new Set();
 function renderFundsOverview(){
   const el=fEl('fundsOverview');if(!el)return;
   const mode=currentLedgerName(),daily=mode==='日常帳本',owners=moneyOwners();
@@ -3513,9 +3514,18 @@ function renderFundsOverview(){
   const note=mode===STOCK_LEDGER?'現金為不可動用存款；股票以持有成本計算，不含預留房租。':mode===LOAN_LEDGER?'顯示貸款與信用卡剩餘欠款。':'總共包含信用卡可用額度、現金及銀行；信用額度不是自有資金。現金及銀行已扣除不可動用存款與預留房租。';
   const renderRow=(r,i,all=false)=>{
     const total=fundOverviewTotal(r),totalLabel='總共';
-    return `<div class="fund-owner-card${all?' fund-all-card':''}"><div class="fund-owner-head"><strong>${fText(r.owner)}</strong><div class="fund-owner-total"><span>${totalLabel}</span><strong>${fMoney(total.value)}</strong></div>${!all?`<button type="button" class="finance-small-btn" data-adjust-owner="${i}">校正</button>`:''}</div><div class="fund-owner-grid" style="--fund-cols:${mode===LOAN_LEDGER?2:r.items.length===2?2:3}">${r.items.map(x=>`<div><span>${fText(x.label)}</span><strong>${fText(fundOverviewValue(x))}</strong></div>`).join('')}</div>${daily&&!all?cardSettingsHtml(r.owner):''}${daily&&!all&&r.owner==='老婆'?`<div class="fund-rent-row"><span>房租預留</span><strong>${fMoney(r.rent||0)}</strong>${!all?`<button type="button" class="finance-small-btn" data-rent-owner="${i}" ${r.rent>0?'':'disabled'}>解除</button>`:''}</div>`:''}</div>`;
+    const canExpand=daily&&!all&&cardSettings.some(x=>x.owner===r.owner),expanded=canExpand&&expandedDailyCreditOwners.has(r.owner);
+    const panelId=`daily-credit-details-${i}`;
+    const renderItem=x=>canExpand&&x.label==='信用卡'?`<div class="daily-credit-tile"><button type="button" class="daily-credit-toggle" data-credit-toggle="${i}" aria-expanded="${expanded}" aria-controls="${panelId}" aria-label="${fText(r.owner)}信用卡明細"><span class="daily-credit-title">信用卡<span class="daily-credit-arrow" aria-hidden="true">${expanded?'▴':'▾'}</span></span><strong>${fText(fundOverviewValue(x))}</strong></button></div>`:`<div><span>${fText(x.label)}</span><strong>${fText(fundOverviewValue(x))}</strong></div>`;
+    return `<div class="fund-owner-card${all?' fund-all-card':''}"><div class="fund-owner-head"><strong>${fText(r.owner)}</strong><div class="fund-owner-total"><span>${totalLabel}</span><strong>${fMoney(total.value)}</strong></div>${!all?`<button type="button" class="finance-small-btn" data-adjust-owner="${i}">校正</button>`:''}</div><div class="fund-owner-grid" style="--fund-cols:${mode===LOAN_LEDGER?2:r.items.length===2?2:3}">${r.items.map(renderItem).join('')}</div>${canExpand?`<div id="${panelId}" class="daily-credit-details" ${expanded?'':'hidden'}>${cardSettingsHtml(r.owner)}</div>`:''}${daily&&!all&&r.owner==='老婆'?`<div class="fund-rent-row"><span>房租預留</span><strong>${fMoney(r.rent||0)}</strong>${!all?`<button type="button" class="finance-small-btn" data-rent-owner="${i}" ${r.rent>0?'':'disabled'}>解除</button>`:''}</div>`:''}</div>`;
   };
   el.innerHTML=`<h3 class="section-title">${fText(ledgerDisplayName(mode))} · 資金狀況</h3>`+(rows.length?renderRow(aggregateFundsRows(rows),-1,true)+rows.map((r,i)=>renderRow(r,i)).join(''):'<div class="empty-state">請先在設定新增老婆及老公使用者</div>');
+  el.querySelectorAll('[data-credit-toggle]').forEach(b=>b.onclick=()=>{
+    const r=rows[Number(b.dataset.creditToggle)],panel=fEl(b.getAttribute('aria-controls'));if(!r||!panel)return;
+    const show=panel.hidden;panel.hidden=!show;b.setAttribute('aria-expanded',String(show));b.querySelector('.daily-credit-arrow').textContent=show?'▴':'▾';
+    if(show)expandedDailyCreditOwners.add(r.owner);else expandedDailyCreditOwners.delete(r.owner);
+    v23Schedule();
+  });
   el.querySelectorAll('[data-card-include]').forEach(b=>b.onchange=async()=>{const x=cardSettings[Number(b.dataset.cardInclude)],desired=b.checked;if(isSyncing||pendingLedgerWrites){b.checked=!desired;return alert('資料同步中，請稍後操作。');}b.disabled=true;try{await saveCardDailyFlag(x,desired);}catch(err){b.checked=!desired;alert('設定失敗：'+err.message);}finally{b.disabled=false;}});
   el.querySelectorAll('[data-adjust-owner]').forEach(b=>b.onclick=()=>{const owner=rows[Number(b.dataset.adjustOwner)].owner;if(mode===STOCK_LEDGER)openSavingsCorrection(owner);else if(mode===LOAN_LEDGER)openOverviewDebtChoice(owner);else window.openAdjustBalanceModal(owner);});
   el.querySelectorAll('[data-rent-owner]').forEach(b=>b.onclick=()=>{const owner=rows[Number(b.dataset.rentOwner)].owner;const accounts=[...fundTotals(financeRecords()).values()].filter(x=>x.owner===owner&&x.rent>0);if(accounts.length)openFundForm('rentRelease',null,{owner,method:accounts[0].method});});
@@ -3911,12 +3921,25 @@ function v23Layout(){
  let titleHeight=title?height(title)+4:0;
  const blocks=()=>[...root.children].filter(x=>x!==title&&!x.hidden&&getComputedStyle(x).display!=='none'&&!x.classList.contains('v23-pager'));
  const full=()=>blocks().reduce((n,x)=>n+height(x)+4,0)+titleHeight;
- // Try normal spacing first; reduce whitespace only if needed before paging.
+ // V26: daily funds always stay together on one page. Measure the actual
+ // rendered bottom, rather than estimating extra gaps between every card.
  if(root.classList.contains('v24-daily-funds')){
   root.classList.remove('v24-fit-tighter','v24-short-viewport');
-  // Measure actual rendered rows; choose the largest comfortable spacing that fits.
-  for(const gap of [10,9,8,7,6,5]){root.style.setProperty('--fund-space',gap+'px');titleHeight=title?height(title)+4:0;if(full()<=available)break;}
+  root.classList.add('v26-single-funds');
+  root.style.removeProperty('max-height');root.style.removeProperty('overflow-y');
+  const fits=()=>root.getBoundingClientRect().bottom<=bottom-4;
+  for(const gap of [12,11,10,9,8,7,6,5,4,3,2]){
+   root.style.setProperty('--fund-space',gap+'px');
+   if(fits())break;
+  }
+  // Do not hide information on an exceptionally short viewport or with many cards.
+  if(!fits()){
+   root.style.maxHeight=Math.max(80,bottom-root.getBoundingClientRect().top-4)+'px';
+   root.style.overflowY='auto';
+  }
+  v23FitIndex=0;v23MoneyStyle(root);return;
  }
+ root.classList.remove('v26-single-funds');root.style.removeProperty('max-height');root.style.removeProperty('overflow-y');
  if(full()>available){
   // Break long credit owner groups into individual cards, retaining the original edit/add buttons.
   for(const group of [...root.querySelectorAll(':scope > .portfolio-credit')]){const list=group.querySelector('.portfolio-list'),head=group.querySelector('.portfolio-head'),items=[...list.querySelectorAll(':scope > .debt-item')];if(items.length<2)continue;const name=head.querySelector('span').textContent;let prev=group;for(const item of items.slice(1)){const marker=document.createComment('credit position');item.before(marker);const g=document.createElement('section');g.dataset.v25Split='1';g._v25Original={marker,item};g.className='portfolio-owner portfolio-debt portfolio-credit';const h=document.createElement('div');h.className='portfolio-head';h.textContent=name;const l=document.createElement('div');l.className='portfolio-list';l.append(item);g.append(h,l);prev.after(g);prev=g;} }

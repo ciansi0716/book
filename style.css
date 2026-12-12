@@ -384,3 +384,23 @@ body.v23-compact .bottom-nav{bottom:var(--v25-nav-inset,0px);}
 #fundsOverview.v24-daily-funds .daily-card-check{white-space:nowrap;}
 #fundsOverview.v24-daily-funds .daily-card-setting>span:first-child{overflow-wrap:anywhere;}
 #fundsOverview.v24-daily-funds.v24-short-viewport{max-height:calc(var(--v25-view-height,100dvh) - 150px);}
+
+/* V26: one-screen daily funds, no paging and no card-setting divider. */
+#fundsOverview.v26-single-funds .daily-card-setting{border-top:0;padding:calc(var(--fund-space) / 2) 0;min-height:26px;}
+#fundsOverview.v26-single-funds .fund-owner-card{margin-bottom:calc(var(--fund-space) / 2);}
+#fundsOverview.v26-single-funds .fund-owner-card:last-child{margin-bottom:0;}
+#fundsOverview.v26-single-funds .fund-owner-head{min-height:29px;}
+#fundsOverview.v26-single-funds .finance-small-btn{padding:4px 10px;min-height:29px;}
+#fundsOverview.v26-single-funds .fund-owner-grid>div{padding:var(--fund-space) 7px;}
+#fundsOverview.v26-single-funds .fund-rent-row{margin-top:calc(var(--fund-space) / 2);padding-top:2px;}
+#fundsOverview.v26-single-funds .daily-card-setting small{margin-left:5px;}
+#fundsOverview.v26-single-funds .v23-pager{display:none!important;}
+
+/* V27: expand individual credit card settings from the existing credit tile. */
+#fundsOverview.v24-daily-funds .fund-owner-grid>.daily-credit-tile{padding:0;}
+#fundsOverview.v24-daily-funds .daily-credit-toggle{display:block;width:100%;height:100%;text-align:left;border:0;border-radius:inherit;background:transparent;color:inherit;padding:var(--fund-space) 7px;cursor:pointer;font-family:inherit;}
+#fundsOverview.v24-daily-funds .daily-credit-title{display:flex;justify-content:space-between;align-items:center;gap:2px;white-space:nowrap;}
+#fundsOverview.v24-daily-funds .daily-credit-arrow{color:#963054;}
+#fundsOverview.v24-daily-funds .daily-credit-details[hidden]{display:none!important;}
+#fundsOverview.v24-daily-funds .daily-credit-details{margin:0;padding:2px 0 0;border:0;}
+#fundsOverview.v24-daily-funds .daily-credit-details .daily-card-setting{border:0;}
