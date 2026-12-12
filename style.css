@@ -336,3 +336,51 @@ body.v23-compact{overflow:hidden;overscroll-behavior-y:none;}
 .budget-edit-subs{padding:3px 10px 7px 24px;color:#666;font-size:13px;line-height:1.6;border-bottom:1px solid #eee;}
 .budget-edit-subs[hidden]{display:none!important;}
 #page-compare.v23-fit{min-height:0!important;height:auto!important;}
+
+/* V24: relaxed daily funds, consistent typography; overflow goes to the existing pager. */
+#page-funds.v23-fit:has(.v24-daily-funds){padding:8px 10px 0!important;}
+#fundsOverview.v24-daily-funds{padding:10px 11px;}
+#fundsOverview.v24-daily-funds,#fundsOverview.v24-daily-funds *{font-size:15px!important;line-height:1.4;}
+#fundsOverview.v24-daily-funds .section-title{padding-bottom:8px;margin-bottom:9px;}
+#fundsOverview.v24-daily-funds .fund-owner-card{padding:10px 0 12px;margin:0 0 9px;}
+#fundsOverview.v24-daily-funds .fund-all-card{padding:11px 9px;margin-bottom:10px;border-radius:10px;}
+#fundsOverview.v24-daily-funds .fund-owner-head{gap:7px;margin:0 0 9px;min-height:32px;flex-wrap:wrap;}
+#fundsOverview.v24-daily-funds .fund-owner-total{gap:6px;align-items:center;}
+#fundsOverview.v24-daily-funds .fund-owner-grid{gap:7px;}
+#fundsOverview.v24-daily-funds .fund-owner-grid>div{padding:9px 7px;border-radius:8px;}
+#fundsOverview.v24-daily-funds .fund-owner-grid strong{margin-top:5px;line-height:1.4;}
+#fundsOverview.v24-daily-funds .finance-small-btn{padding:6px 10px;min-height:33px;}
+#fundsOverview.v24-daily-funds .fund-rent-row{margin:9px 0 0;padding:6px 2px 0;gap:8px;}
+#fundsOverview.v24-daily-funds .daily-card-setting{padding:9px 0;gap:8px;min-height:38px;margin:0;}
+#fundsOverview.v24-daily-funds .daily-card-setting small{display:block;margin:2px 0 0;}
+#fundsOverview.v24-daily-funds .daily-card-check{gap:5px;white-space:normal;flex-shrink:0;}
+#fundsOverview.v24-daily-funds .v23-pager{padding:5px 0;gap:10px;}
+#fundsOverview.v24-daily-funds .v23-pager button{padding:5px 12px;min-height:33px;}
+#fundsOverview.v24-daily-funds .v23-card-setting-block{padding:10px 9px;margin-bottom:7px;}
+#fundsOverview.v24-daily-funds.v24-short-viewport{max-height:calc(100dvh - 170px);overflow-y:auto;}
+/* Phone-first: spend available height on breathing room, not smaller text. */
+#fundsOverview.v24-daily-funds{--fund-space:clamp(5px,1.05dvh,10px);padding:var(--fund-space) 11px;}
+#fundsOverview.v24-daily-funds .fund-owner-card{padding:var(--fund-space) 0; margin:0 0 var(--fund-space);}
+#fundsOverview.v24-daily-funds .fund-all-card{padding:var(--fund-space) 9px;}
+#fundsOverview.v24-daily-funds .fund-owner-head{margin-bottom:var(--fund-space);min-height:32px;}
+#fundsOverview.v24-daily-funds .fund-owner-grid{gap:var(--fund-space);}
+#fundsOverview.v24-daily-funds .fund-owner-grid>div{padding:var(--fund-space) 7px;}
+#fundsOverview.v24-daily-funds .daily-card-setting{padding:var(--fund-space) 0;min-height:33px;}
+#fundsOverview.v24-daily-funds .daily-card-setting small{display:inline;margin:0 0 0 6px;}
+#fundsOverview.v24-daily-funds .fund-rent-row{margin:var(--fund-space) 0 0;}
+#fundsOverview.v24-daily-funds.v24-fit-tighter{--fund-space:5px;}
+#fundsOverview.v24-daily-funds.v24-fit-tighter .fund-owner-grid strong{margin-top:2px;}
+#fundsOverview.v24-daily-funds.v24-fit-tighter .section-title{padding-bottom:4px;margin-bottom:4px;}
+
+/* V25: Safari and Android browser viewport, portrait phone-first. */
+html{-webkit-text-size-adjust:100%;text-size-adjust:100%;}
+body.v23-compact .bottom-nav{bottom:var(--v25-nav-inset,0px);}
+#fundsOverview.v24-daily-funds{--fund-space:8px;}
+#fundsOverview.v24-daily-funds .section-title{padding-bottom:var(--fund-space);margin-bottom:var(--fund-space);}
+#fundsOverview.v24-daily-funds .fund-owner-card{margin-bottom:var(--fund-space);}
+#fundsOverview.v24-daily-funds .fund-owner-head{min-height:30px;}
+#fundsOverview.v24-daily-funds .fund-owner-grid strong{margin-top:3px;}
+#fundsOverview.v24-daily-funds .daily-card-setting{min-height:30px;line-height:1.3;}
+#fundsOverview.v24-daily-funds .daily-card-check{white-space:nowrap;}
+#fundsOverview.v24-daily-funds .daily-card-setting>span:first-child{overflow-wrap:anywhere;}
+#fundsOverview.v24-daily-funds.v24-short-viewport{max-height:calc(var(--v25-view-height,100dvh) - 150px);}

@@ -2999,9 +2999,7 @@ const BUDGET_DEFAULTS = {
   老公:[10000,6500,7500,2000,1500,0,500,0,0,1000,500,500,0],
   共用:[0,13000,1000,1500,2000,500,500,0,0,1500,0,0,0]
 };
-const CATEGORY_MOVES = [["固定支出", "打掃", "居家生活"], ["各種用品", "日常用品", "居家生活"], ["各種用品", "化妝品", "美容保養"], ["各種用品", "保養品", "美容保養"], ["各種用品", "衣服", "個人購物"], ["各種用品", "鞋子", "個人購物"], ["各種用品", "3C用品", "個人購物"], ["各種用品", "約會用品", "個人購物"], ["各種用品", "周邊", "娛樂休閒"], ["各種用品", "玩具", "娛樂休閒"], ["各種用品", "家具", "非定期必要支出"], ["各種用品", "車子用品", "交通"], ["交通", "修車", "非定期必要支出"], ["交通", "保養車", "非定期必要支出"], ["生活", "洗衣服", "居家生活"], ["生活", "改衣服", "個人購物"], ["網購", "集運", "個人購物"], ["約會", "約會", "娛樂休閒"], ["約會", "約會（一日行程）", "娛樂休閒"], ["娛樂", "遊戲", "娛樂休閒"], ["娛樂", "地偶", "娛樂休閒"], ["娛樂", "門票", "娛樂休閒"], ["娛樂", "按摩", "娛樂休閒"], ["娛樂", "旅館", "娛樂休閒"], ["娛樂", "外出購物（實體）", "個人購物"], ["醫美", "美甲", "美容保養"], ["醫美", "按摩", "美容保養"], ["醫美", "瘦瘦針", "美容保養"], ["醫美", "頭皮管理", "美容保養"], ["醫美", "做臉", "美容保養"], ["醫美", "抽脂按摩", "美容保養"], ["醫美", "SPA", "美容保養"], ["醫美", "美白", "美容保養"], ["醫美", "髮型", "美容保養"], ["醫美", "教練課", "運動健身"], ["非實體費用", "廣告費", "其他服務"], ["非實體費用", "繪圖委託", "其他服務"], ["非實體費用", "手續費", "其他服務"], ["非實體費用", "租賃", "其他服務"], ["非實體費用", "國外交易手續費（莫名其妙）", "其他服務"], ["非實體費用", "攝影師", "其他服務"], ["非實體費用", "樂透", "娛樂休閒"]];
 const BUDGET_ICONS = {'固定支出':'🏠','飲食':'🍽️','交通':'🚗','居家生活':'🧺','非定期必要支出':'🛠️','寵物':'🐱','醫療':'💊','美容保養':'💄','運動健身':'🏋️','娛樂休閒':'🎮','個人購物':'🛍️','訂閱':'📱','其他服務':'🧾'};
-const categoryMoveMap = new Map(CATEGORY_MOVES.map(([a,b,c])=>[JSON.stringify([a,b]),c]));
 const budgetMoney = n=>'$'+Number(n).toLocaleString('zh-TW',{maximumFractionDigits:2});
 const budgetEscape = s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const budgetLedger = ()=>document.getElementById('globalLedgerSelect').value || '日常帳本';
@@ -3104,7 +3102,7 @@ function refreshLedgerMode(){
   fEl('stockChartNote').hidden=true;
   const tab=document.querySelector('[data-target="manage-content-budgets"]');
   if(fin && tab.classList.contains('active'))document.querySelector('[data-target="manage-content-ledgers"]').click();
-  tab.hidden=fin;fEl('categoryPlanBtn').disabled=fin;
+  tab.hidden=fin;
   const titles=stock?{'page-funds':['💰','資金'],'page-finance-overview':['📈','持股'],'page-home':['🧾','明細'],'page-finance-extra':['💰','存款'],'page-finance-insights':['📊','損益']}:{'page-funds':['💰','資金'],'page-finance-overview':['🏦','貸款'],'page-finance-extra':['💳','信用卡'],'page-finance-insights':['🧾','還款']};
   const nav=document.querySelector('.bottom-nav');
   const items=[...nav.querySelectorAll('.nav-item')];
@@ -3136,52 +3134,10 @@ async function saveBudgetSettings(){
   const ledger=budgetLedger(),id=budgetDocId(ledger),ts=getSyncTimestamp(),payload={id,type:'預算設定',ledgerName:ledger,groups:JSON.parse(JSON.stringify(budgetDraft)),updatedAt:ts};btn.disabled=true;
   try{const batch=writeBatch(db);batch.set(doc(db,'manageData',id),payload);batch.set(doc(db,'manageData',SYNC_META_DOC_ID),{id:SYNC_META_DOC_ID,type:SYNC_META_TYPE,manageUpdatedAt:ts},{merge:true});await batch.commit();rawManageList=rawManageList.filter(x=>x.id!==id);rawManageList.push(payload);saveCurrentCache(ledger);budgetDirty=false;refreshBudgetEditor(true);window.renderChart();alert('預算已儲存並同步。');}catch(err){alert('預算儲存失敗：'+err.message);}finally{btn.disabled=false;}
 }
-// Migration is explicit, resumable, and never overwrites transaction fields other than classification.
-async function applyCategoryPlan(){
-  if(isFinanceLedger())return alert('家庭分類整理不適用存款或貸款帳本。');
-  if(isSyncing)return alert('正在同步，請同步完成後再操作。');
-  const ledger=budgetLedger();
-  if(!confirm(`將「${ledger}」的舊小分類移至新大分類，保留小分類名稱及所有金額、日期、付款人、被使用者、備註、還款狀態。\n分類設定為所有帳本共用；其他帳本仍有使用的舊分類將保留。建議先匯出 CSV。確定套用？`))return;
-  const btn=document.getElementById('categoryPlanBtn');btn.disabled=true;isSyncing=true;
-  let changes=0;
-  try{
-    // Full read only for this manual migration, to avoid removing categories still referenced by other ledgers.
-    const [ms,es]=await Promise.all([getDocs(collection(db,'manageData')),getDocs(collection(db,'expenses'))]);
-    const manage=ms.docs.map(d=>({...d.data(),_docId:d.id})).filter(d=>d.type!==SYNC_META_TYPE);
-    const expenses=es.docs.map(d=>({...d.data(),_docId:d.id})).filter(d=>d.isDeleted!==true);
-    const own=expenses.filter(e=>e.ledgerName===ledger);
-    const targets=new Map();
-    for(const [old,sub,newCat] of CATEGORY_MOVES){
-      const source=manage.find(d=>d.type==='小分類'&&d.parentName===old&&d.name===sub);
-      if(source||own.some(e=>e.mainCategory===old&&e.subCategory===sub))targets.set(JSON.stringify([newCat,sub]),{newCat,sub,source});
-    }
-    const mainAdds=[],subAdds=[];
-    for(const c of BUDGET_CATS)if(!manage.some(d=>d.type==='大分類'&&d.name===c)){
-      const id='budget_cat_'+encodeURIComponent(c);mainAdds.push({id,type:'大分類',name:c,parentName:'',icon:BUDGET_ICONS[c]||'📁',color:''});
-    }
-    for(const {newCat,sub,source} of targets.values())if(!manage.some(d=>d.type==='小分類'&&d.parentName===newCat&&d.name===sub)){
-      const id='budget_sub_'+encodeURIComponent(newCat)+'__'+encodeURIComponent(sub);subAdds.push({id,type:'小分類',name:sub,parentName:newCat,icon:source?.icon||'',color:source?.color||''});
-    }
-    async function writeChunks(items,kind,writer){for(let i=0;i<items.length;i+=350){const batch=writeBatch(db),ts=getSyncTimestamp();for(const item of items.slice(i,i+350))writer(batch,item,ts);batch.set(doc(db,'manageData',SYNC_META_DOC_ID),{id:SYNC_META_DOC_ID,type:SYNC_META_TYPE,[kind==='expense'?'expenseUpdatedAt':'manageUpdatedAt']:ts},{merge:true});await batch.commit();}}
-    await writeChunks([...mainAdds,...subAdds],'manage',(b,x)=>b.set(doc(db,'manageData',x.id),x));
-    const updates=own.filter(e=>mappedCategory(e)!==e.mainCategory&&categoryMoveMap.has(JSON.stringify([e.mainCategory,e.subCategory])));
-    await writeChunks(updates,'expense',(b,e,ts)=>b.set(doc(db,'expenses',e._docId),{mainCategory:mappedCategory(e),updatedAt:ts},{merge:true}));changes=updates.length;
-    const updatedIds=new Set(updates.map(e=>e._docId));
-    const finalExpenses=expenses.map(e=>updatedIds.has(e._docId)?{...e,mainCategory:mappedCategory(e)}:e);
-    // Keep old categories if still used, including income and other ledgers; preserve all unmapped user-created categories.
-    const oldSubs=manage.filter(d=>d.type==='小分類'&&categoryMoveMap.has(JSON.stringify([d.parentName,d.name]))&&!finalExpenses.some(e=>e.mainCategory===d.parentName&&e.subCategory===d.name));
-    const oldSubIds=new Set(oldSubs.map(d=>d._docId));
-    const oldMains=manage.filter(d=>d.type==='大分類'&&!BUDGET_CATS.includes(d.name)&&CATEGORY_MOVES.some(([a])=>a===d.name)&&!finalExpenses.some(e=>e.mainCategory===d.name)&&!manage.some(s=>s.type==='小分類'&&s.parentName===d.name&&!oldSubIds.has(s._docId)));
-    await writeChunks([...oldSubs,...oldMains],'manage',(b,x)=>b.delete(doc(db,'manageData',x._docId)));
-    alert(`分類整理完成，已更新 ${changes} 筆明細。其他欄位不變。`);
-  }catch(err){alert('分類整理中斷：'+err.message+'。已完成的批次保留，可再次執行以繼續。');}
-  finally{const keys=getCacheKeys(ledger);localStorage.removeItem(keys.manageSync);localStorage.removeItem(keys.expSync);isSyncing=false;btn.disabled=false;await window.fetchData({manual:true});refreshBudgetEditor(true);}
-}
 function initBudgetUI(){
   document.getElementById('budgetEditGroup').onchange=()=>refreshBudgetEditor();
   document.getElementById('budgetStartDay').onchange=e=>{const u=document.getElementById('budgetEditGroup').value;budgetDraft[u].startDay=Number(e.target.value);budgetDirty=true;};
   document.getElementById('budgetSaveBtn').onclick=lockLedgerWrite(saveBudgetSettings);
-  document.getElementById('categoryPlanBtn').onclick=applyCategoryPlan;
   document.querySelector('[data-target="manage-content-budgets"]').addEventListener('click',()=>refreshBudgetEditor());
   syncBudgetModeUI();
 }
@@ -3939,31 +3895,46 @@ function v23Layout(){
  const page=document.querySelector('.page.active'),mode=currentLedgerName();if(!page)return;
  const wanted=page.id==='page-funds'||page.id==='page-finance-extra'&&isFinanceLedger()||page.id==='page-compare'&&mode==='日常帳本';
  document.body.classList.toggle('v23-compact',wanted);document.querySelectorAll('.page.v23-fit').forEach(x=>x.classList.toggle('v23-fit',wanted&&x===page));
- if(!wanted){v23FitKey='';return;}page.classList.add('v23-fit');
+ if(!wanted){v23FitKey='';document.documentElement.style.removeProperty('--v25-nav-inset');return;}page.classList.add('v23-fit');
  const root=page.id==='page-funds'?fEl('fundsOverview'):page.id==='page-compare'?page:isStockLedger()?fEl('fundPanel'):fEl('financePanel');if(!root||root.hidden)return;
- root.classList.add('v23-fit-root');root.classList.toggle('v23-loan',page.id==='page-funds'&&mode===LOAN_LEDGER);
+ root.classList.add('v23-fit-root');root.classList.toggle('v24-daily-funds',page.id==='page-funds'&&mode==='日常帳本');root.classList.toggle('v23-loan',page.id==='page-funds'&&mode===LOAN_LEDGER);
  const key=mode+'|'+page.id;if(key!==v23FitKey){v23FitKey=key;v23FitIndex=0;window.scrollTo(0,0);}
  root.querySelectorAll(':scope > .v23-pager').forEach(x=>x.remove());
- const restore=()=>{for(const x of root.children){x.classList.remove('v23-page-hidden');if(x.dataset.v23Zoom){x.style.removeProperty('zoom');delete x.dataset.v23Zoom;}}};restore();
+ const restore=()=>{for(const x of root.querySelectorAll('[data-v25-split]')){const entry=x._v25Original;if(entry?.marker?.isConnected){entry.marker.replaceWith(entry.item);x.remove();}}for(const x of root.children){x.classList.remove('v23-page-hidden');if(x.dataset.v23Zoom){x.style.removeProperty('zoom');delete x.dataset.v23Zoom;}}};restore();
  const title=[...root.children].find(x=>x.classList.contains('section-title'));
- const viewport=Math.min(window.innerHeight,window.visualViewport?.height||window.innerHeight),nav=document.querySelector('.bottom-nav');
+ const vv=window.visualViewport,viewport=Math.min(window.innerHeight,(vv?.height||window.innerHeight)+(vv?.offsetTop||0)),nav=document.querySelector('.bottom-nav');
+ document.documentElement.style.setProperty('--v25-nav-inset',Math.max(0,window.innerHeight-viewport)+'px');
+ document.documentElement.style.setProperty('--v25-view-height',(vv?.height||window.innerHeight)+'px');
  const bottom=Math.min(viewport,nav?.getBoundingClientRect().top||viewport-60);
  const style=getComputedStyle(root);const available=Math.max(80,bottom-root.getBoundingClientRect().top-parseFloat(style.paddingTop||0)-parseFloat(style.paddingBottom||0)-8);
  const height=x=>x.getBoundingClientRect().height+parseFloat(getComputedStyle(x).marginTop||0)+parseFloat(getComputedStyle(x).marginBottom||0);
- const titleHeight=title?height(title)+4:0;
+ let titleHeight=title?height(title)+4:0;
  const blocks=()=>[...root.children].filter(x=>x!==title&&!x.hidden&&getComputedStyle(x).display!=='none'&&!x.classList.contains('v23-pager'));
  const full=()=>blocks().reduce((n,x)=>n+height(x)+4,0)+titleHeight;
+ // Try normal spacing first; reduce whitespace only if needed before paging.
+ if(root.classList.contains('v24-daily-funds')){
+  root.classList.remove('v24-fit-tighter','v24-short-viewport');
+  // Measure actual rendered rows; choose the largest comfortable spacing that fits.
+  for(const gap of [10,9,8,7,6,5]){root.style.setProperty('--fund-space',gap+'px');titleHeight=title?height(title)+4:0;if(full()<=available)break;}
+ }
  if(full()>available){
   // Break long credit owner groups into individual cards, retaining the original edit/add buttons.
-  for(const group of [...root.querySelectorAll(':scope > .portfolio-credit')]){const list=group.querySelector('.portfolio-list'),head=group.querySelector('.portfolio-head'),items=[...list.querySelectorAll(':scope > .debt-item')];if(items.length<2)continue;const name=head.querySelector('span').textContent;let prev=group;for(const item of items.slice(1)){const g=document.createElement('section');g.className='portfolio-owner portfolio-debt portfolio-credit';const h=document.createElement('div');h.className='portfolio-head';h.textContent=name;const l=document.createElement('div');l.className='portfolio-list';l.append(item);g.append(h,l);prev.after(g);prev=g;} }
+  for(const group of [...root.querySelectorAll(':scope > .portfolio-credit')]){const list=group.querySelector('.portfolio-list'),head=group.querySelector('.portfolio-head'),items=[...list.querySelectorAll(':scope > .debt-item')];if(items.length<2)continue;const name=head.querySelector('span').textContent;let prev=group;for(const item of items.slice(1)){const marker=document.createComment('credit position');item.before(marker);const g=document.createElement('section');g.dataset.v25Split='1';g._v25Original={marker,item};g.className='portfolio-owner portfolio-debt portfolio-credit';const h=document.createElement('div');h.className='portfolio-head';h.textContent=name;const l=document.createElement('div');l.className='portfolio-list';l.append(item);g.append(h,l);prev.after(g);prev=g;} }
   // An owner with many cards gets additional one-screen settings pages instead of hidden rows.
-  for(const group of [...root.querySelectorAll(':scope > .fund-owner-card')]){if(height(group)<=available-titleHeight-43)continue;const name=group.querySelector('.fund-owner-head > strong')?.textContent||'';let prev=group;for(const setting of [...group.querySelectorAll(':scope > .daily-card-setting')]){const wrap=document.createElement('div');wrap.className='v23-card-setting-block';const h=document.createElement('strong');h.textContent=name+'・信用卡';wrap.append(h,setting);prev.after(wrap);prev=wrap;}}
+  for(const group of [...root.querySelectorAll(':scope > .fund-owner-card')]){if(height(group)<=available-titleHeight-43)continue;const name=group.querySelector('.fund-owner-head > strong')?.textContent||'';let prev=group;for(const setting of [...group.querySelectorAll(':scope > .daily-card-setting')]){const wrap=document.createElement('div');wrap.className='v23-card-setting-block';const marker=document.createComment('card position');setting.before(marker);wrap.dataset.v25Split='1';wrap._v25Original={marker,item:setting};const h=document.createElement('strong');h.textContent=name+'・信用卡';wrap.append(h,setting);prev.after(wrap);prev=wrap;}}
+  if(root.classList.contains('v24-daily-funds')){
+    for(const group of [...root.querySelectorAll(':scope > .fund-owner-card')]){
+      if(height(group)<=available-titleHeight-43)continue;
+      const rent=group.querySelector(':scope > .fund-rent-row');if(!rent)continue;
+      const wrap=document.createElement('div');wrap.className='v23-card-setting-block';const marker=document.createComment('rent position');rent.before(marker);wrap.dataset.v25Split='1';wrap._v25Original={marker,item:rent};const head=document.createElement('strong');head.textContent=group.querySelector('.fund-owner-head > strong')?.textContent||'';wrap.append(head,rent);group.after(wrap);
+    }
+  }
   // Split a very large comparison summary into individual result rows, if necessary.
-  const sum=fEl('compareSummaryArea');if(root===page&&sum&&height(sum)>available-43){const card=sum.querySelector('.compare-card');if(card){let prev=sum;for(const child of [...card.children].slice(3)){const wrap=document.createElement('div');wrap.className='compare-card v23-summary-part';wrap.append(child);prev.after(wrap);prev=wrap;}}}
+  const sum=fEl('compareSummaryArea');if(root===page&&sum&&height(sum)>available-43){const card=sum.querySelector('.compare-card');if(card){let prev=sum;for(const child of [...card.children].slice(3)){const wrap=document.createElement('div');wrap.className='compare-card v23-summary-part';const marker=document.createComment('comparison position');child.before(marker);wrap.dataset.v25Split='1';wrap._v25Original={marker,item:child};wrap.append(child);prev.after(wrap);prev=wrap;}}}
  }
  let items=blocks();let pages=[items];
- if(full()>available){const cap=Math.max(40,available-titleHeight-42);pages=[];let group=[],used=0;for(const x of items){let h=height(x)+4;if(h>cap){x.style.zoom=String(Math.max(.1,(cap-4)/Math.max(1,h)));x.dataset.v23Zoom='1';h=height(x)+4;}if(group.length&&used+h>cap){pages.push(group);group=[];used=0;}group.push(x);used+=h;}if(group.length)pages.push(group);}
- if(!pages.length)pages=[[]];v23FitIndex=Math.min(v23FitIndex,pages.length-1);
+ if(full()>available){const cap=Math.max(40,available-titleHeight-42);pages=[];let group=[],used=0;for(const x of items){let h=height(x)+4;if(h>cap&&!root.classList.contains('v24-daily-funds')){x.style.zoom=String(Math.max(.1,(cap-4)/Math.max(1,h)));x.dataset.v23Zoom='1';h=height(x)+4;}if(group.length&&used+h>cap){pages.push(group);group=[];used=0;}group.push(x);used+=h;}if(group.length)pages.push(group);}
+ if(!pages.length)pages=[[]];root.classList.toggle('v24-short-viewport',root.classList.contains('v24-daily-funds')&&pages.some(p=>p.some(x=>height(x)+4+titleHeight+(pages.length>1?42:0)>available)));v23FitIndex=Math.min(v23FitIndex,pages.length-1);
  const pager=document.createElement('div');pager.className='v23-pager';const prev=document.createElement('button'),next=document.createElement('button'),info=document.createElement('span');prev.type=next.type='button';prev.textContent='上一頁';next.textContent='下一頁';pager.append(prev,info,next);
  const show=()=>{const active=new Set(pages[v23FitIndex]);for(const x of items)x.classList.toggle('v23-page-hidden',!active.has(x));prev.disabled=v23FitIndex===0;next.disabled=v23FitIndex===pages.length-1;info.textContent=`${v23FitIndex+1} / ${pages.length}`;};prev.onclick=()=>{if(v23FitIndex>0){v23FitIndex--;show();}};next.onclick=()=>{if(v23FitIndex<pages.length-1){v23FitIndex++;show();}};if(pages.length>1)root.append(pager);show();v23MoneyStyle(root);
 }

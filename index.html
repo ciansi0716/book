@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
   <title>家庭記帳</title>
   
-  <link rel="stylesheet" href="style.css?v=23compact">
+  <link rel="stylesheet" href="style.css?v=25mobile">
 </head>
 <body>
 
@@ -173,8 +173,6 @@
           <div class="budget-edit-head"><label>被使用者<select id="budgetEditGroup"><option>老婆</option><option>老公</option><option>共用</option></select></label><label>週期開始日<select id="budgetStartDay"><option value="1">1 日</option><option value="2">2 日</option><option value="3">3 日</option><option value="4">4 日</option><option value="5">5 日</option><option value="6">6 日</option><option value="7">7 日</option><option value="8">8 日</option><option value="9">9 日</option><option value="10">10 日</option><option value="11">11 日</option><option value="12">12 日</option><option value="13">13 日</option><option value="14">14 日</option><option value="15">15 日</option><option value="16">16 日</option><option value="17">17 日</option><option value="18">18 日</option><option value="19">19 日</option><option value="20">20 日</option><option value="21">21 日</option><option value="22">22 日</option><option value="23">23 日</option><option value="24">24 日</option><option value="25">25 日</option><option value="26">26 日</option><option value="27">27 日</option><option value="28">28 日</option></select></label></div>
           <div id="budgetEditor"></div><div id="budgetEditTotal" class="budget-edit-total"></div>
           <button id="budgetSaveBtn" class="submit-btn" type="button">儲存</button>
-          <details class="budget-plan-details"><summary>分類整理方案</summary><p>小項目保留原名稱；家具、修車、保養車歸非定期必要支出；日常用品、打掃、洗衣服歸居家生活；約會、遊戲等歸娛樂休閒；化妝品與醫美歸美容保養；教練課歸運動健身。其餘不確定項目不擅自更名。</p><p>先匯出備份，再套用一次。預算名稱與目前分類一致；如需更改歷史分類，請先備份並確認整理方案。</p></details>
-          <button id="categoryPlanBtn" class="submit-btn" type="button">分類</button>
         </div>
         <div id="manage-content-users" class="manage-content active">
           <div class="section-header"><span>使用者列表</span><button class="add-item-btn-small" onclick="openManageModal('add', '使用者')">+</button></div>
@@ -344,6 +342,6 @@
 </div><button class="correction-save" type="submit" id="savingCorrectionSave">儲存</button>
 </form></dialog>
 <dialog id="editReviewDialog" class="correction-entry" aria-labelledby="editReviewTitle"><div class="correction-form"><div class="correction-head"><button id="editReviewBack" type="button" class="correction-back">返回</button><strong id="editReviewTitle">確認修正</strong><span id="editReviewStep"></span></div><div id="editReviewBody"></div><div class="review-footer"><button id="editReviewPrev" type="button" class="correction-back" hidden>上一步</button><button id="editReviewNext" type="button" class="correction-save">確認修正</button></div></div></dialog>
-<script type="module" src="script.js?v=23compact"></script>
+<script type="module" src="script.js?v=25mobile"></script>
 </body>
 </html>
