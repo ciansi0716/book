@@ -458,7 +458,7 @@ body.v23-compact .bottom-nav{bottom:var(--v25-nav-inset,0px);}
 
 /* V31: approved chart detail layout; no effect on other pages. */
 #page-chart-detail{padding:8px 6px 12px;font:14px/1.45 -apple-system,BlinkMacSystemFont,"Noto Sans TC","Microsoft JhengHei",sans-serif}
-#page-chart-detail *,#page-chart-detail button{font-weight:400}
+#page-chart-detail *,#page-chart-detail button{font-weight:700;letter-spacing:.4px}
 #page-chart-detail .v31-detail-head{display:flex;align-items:center;gap:10px;margin:0 6px 10px}
 #page-chart-detail .v31-detail-head button{font:inherit;background:#e0e0e0;border:0;padding:6px 12px;border-radius:20px;flex:none}
 #page-chart-detail .v31-detail-head h3{font:inherit;color:#ad2455;margin:0;overflow-wrap:anywhere}
@@ -477,3 +477,13 @@ body.v23-compact .bottom-nav{bottom:var(--v25-nav-inset,0px);}
 #pageChartDetailList .v31-note{margin:4px 0 0;color:#555;overflow-wrap:anywhere;font:inherit}
 @media(max-width:380px){#page-chart-detail{padding-inline:4px;font-size:13px}#page-chart-detail .list-section{padding-inline:5px}#pageChartDetailList .v31-line{gap:2px}#pageChartDetailList .v31-pay,#pageChartDetailList .v31-person{padding-inline:2px}#pageChartDetailList .v31-tags{gap:1px}}
 @media(max-width:335px){#page-chart-detail{font-size:12px}#pageChartDetailList .v31-icon{width:13px}}
+
+/* V32: chart detail typography, pill-shaped labels and softly rounded entries. */
+#page-chart-detail .list-section{background:transparent;padding:0 2px;}
+#pageChartDetailList .v31-entry{padding:10px 7px;margin:0 0 7px;background:#fff;border-radius:22px;}
+#pageChartDetailList .v31-pay,#pageChartDetailList .v31-person{font-weight:700;letter-spacing:.4px;border-radius:999px;padding:1px 4px;}
+#pageChartDetailList .v31-note,#page-chart-detail .v31-detail-head h3,#page-chart-detail .v31-detail-head button{font-weight:700;letter-spacing:.4px;}
+#pageChartDetailList .v31-line{gap:4px;}
+#pageChartDetailList .v31-tags{gap:3px;}
+@media(max-width:380px){#pageChartDetailList .v31-entry{padding-inline:5px;}#pageChartDetailList .v31-line{gap:2px;}#pageChartDetailList .v31-tags{gap:2px;}#pageChartDetailList .v31-pay,#pageChartDetailList .v31-person{padding-inline:2px;} }
+@media(max-width:335px){#page-chart-detail *,#pageChartDetailList .v31-pay,#pageChartDetailList .v31-person{letter-spacing:.25px;}#pageChartDetailList .v31-entry{padding-inline:4px;}#pageChartDetailList .v31-tags{gap:1px;} }
