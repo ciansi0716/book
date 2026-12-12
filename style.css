@@ -475,3 +475,7 @@ body.v23-compact .bottom-nav{bottom:var(--v25-nav-inset,0px);}
 #pageChartDetailList .v31-negative{color:#c62828}#pageChartDetailList .v31-positive{color:#16803c}#pageChartDetailList .v31-zero{color:#555}
 #pageChartDetailList .v31-note{margin:8px 0 0;color:#333;overflow-wrap:anywhere;font:inherit}
 @media(max-width:380px){#pageChartDetailList .v31-line{gap:8px}#pageChartDetailList .v31-tags{gap:6px}#pageChartDetailList .v31-pay.detail-project-tag,#pageChartDetailList .v31-person.detail-user-tag{padding-inline:9px}}
+
+/* V36: direct editing of statistics detail, without changing the row layout. */
+#pageChartDetailList .v36-editable{cursor:pointer}
+#pageChartDetailList .v36-editable:focus-visible{outline:2px solid #ad2455;outline-offset:2px}

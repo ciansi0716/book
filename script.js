@@ -2029,7 +2029,8 @@ window.openChartDetail = function(label, source = "original") {
         const [text,color,bg,border] = badges[method] || [method,'#555','#eee','#ddd'];
         return `<span class="detail-project-tag v31-pay" style="color:${color};background:${bg};border-color:${border}">${esc(text)}</span>`;
     };
-    listEl.innerHTML = filtered.length ? [...filtered].sort((a,b)=>String(b.date).localeCompare(String(a.date))).map(e=>{
+    const detailRows = [...filtered].sort((a,b)=>String(b.date).localeCompare(String(a.date)));
+    listEl.innerHTML = detailRows.length ? detailRows.map((e,index)=>{
         const targets = e.parsedTargets || [];
         const other = targets.filter(t=>t!==e.user);
         const targetHtml = other.length ? `<span class="v31-arrow">▶</span>${other.map(people).join('')}` : '';
@@ -2043,8 +2044,23 @@ window.openChartDetail = function(label, source = "original") {
         const amountText = (signed<0?'-':signed>0?'+':'')+'$'+Math.abs(signed).toLocaleString('zh-TW',{maximumFractionDigits:2});
         const cls = signed<0?'v31-negative':signed>0?'v31-positive':'v31-zero';
         const date = String(e.date||'').replace(/-/g,'/');
-        return `<article class="v31-entry"><div class="v31-line"><time class="v31-date" datetime="${esc(e.date)}">${esc(date)}</time><span class="cat-emoji v31-icon">${esc(e.mainCategory===NON_EXPENSE_MAIN?getIcon(e.subCategory,'小分類'):getIcon(e.mainCategory,'大分類'))}</span><span class="detail-tag v31-sub" title="${esc(e.subCategory)}">${esc(e.subCategory)}</span><span class="v31-tags">${pay(e)}${e.user?people(e.user):''}${targetHtml}</span><span class="v31-amount ${cls}">${amountText}</span></div>${e.content?`<div class="v31-note">${esc(e.content)}</div>`:''}</article>`;
+        return `<article class="v31-entry v36-editable" data-detail-index="${index}" role="button" tabindex="0" aria-label="${esc('編輯 ' + date + ' ' + (e.subCategory || '明細'))}"><div class="v31-line"><time class="v31-date" datetime="${esc(e.date)}">${esc(date)}</time><span class="cat-emoji v31-icon">${esc(e.mainCategory===NON_EXPENSE_MAIN?getIcon(e.subCategory,'小分類'):getIcon(e.mainCategory,'大分類'))}</span><span class="detail-tag v31-sub" title="${esc(e.subCategory)}">${esc(e.subCategory)}</span><span class="v31-tags">${pay(e)}${e.user?people(e.user):''}${targetHtml}</span><span class="v31-amount ${cls}">${amountText}</span></div>${e.content?`<div class="v31-note">${esc(e.content)}</div>`:''}</article>`;
     }).join('') : '<div class="empty-state">無明細資料</div>';
+    // Use the original transaction ID, never the proportional amount displayed in statistics.
+    listEl.querySelectorAll('[data-detail-index]').forEach(row=>{
+        const record = detailRows[Number(row.dataset.detailIndex)];
+        let start = null, moved = false;
+        row.addEventListener('pointerdown', ev=>{start={x:ev.clientX,y:ev.clientY};moved=false;});
+        row.addEventListener('pointermove', ev=>{if(start && (Math.abs(ev.clientX-start.x)>10 || Math.abs(ev.clientY-start.y)>10))moved=true;});
+        row.addEventListener('pointercancel', ()=>{start=null;moved=true;});
+        row.addEventListener('pointerup', ev=>{if(start && (Math.abs(ev.clientX-start.x)>10 || Math.abs(ev.clientY-start.y)>10))moved=true;start=null;});
+        const edit = ()=>{
+            if(isSyncing || pendingLedgerWrites) return alert('資料同步中，請稍後操作。');
+            if(record) window.editExpense(record.id);
+        };
+        row.addEventListener('click', ev=>{if(moved && ev.detail!==0){moved=false;return;}edit();});
+        row.addEventListener('keydown', ev=>{if(ev.key==='Enter'||ev.key===' '){ev.preventDefault();edit();}});
+    });
     document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
     document.getElementById('page-chart-detail').classList.add('active');
     if (entering) window.scrollTo(0,0);
