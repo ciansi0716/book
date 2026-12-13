@@ -249,12 +249,12 @@ async function migrateLegacyNonExpenseData(ledger) {
 // ==========================================
 // CSV 匯出 / 匯入邏輯
 // ==========================================
-const UNIFIED_CSV_HEADERS = ["id", "date", "type", "amount", "payMethod", "user", "targetUser", "mainCategory", "subCategory", "project", "content", "ledgerName", "isRepaid", "legacyFinanceAction", "legacyTarget", "legacyMain", "legacySub", "financeId", "financeAction", "stockCode", "stockName", "quantity", "unitPrice", "fee", "tax", "debtName", "debtKind", "createdAt", "financeMemo", "creditLimit", "dailyTarget", "dailyMain", "dailySub", "dailyProject", "dailyRepaid", "loanCategory", "reviewPending", "correctionTarget", "includeInDaily", "dailyLinkSnapshot", "debtLinkSnapshot", "amortMonths"];
+const UNIFIED_CSV_HEADERS = ["id", "date", "type", "amount", "payMethod", "user", "targetUser", "mainCategory", "subCategory", "project", "content", "ledgerName", "isRepaid", "legacyFinanceAction", "legacyTarget", "legacyMain", "legacySub", "financeId", "financeAction", "stockCode", "stockName", "quantity", "unitPrice", "fee", "tax", "debtName", "debtKind", "createdAt", "financeMemo", "creditLimit", "dailyTarget", "dailyMain", "dailySub", "dailyProject", "dailyRepaid", "loanCategory", "reviewPending", "correctionTarget", "includeInDaily", "dailyLinkSnapshot", "debtLinkSnapshot", "amortMonths", "pendingMode"];
 const FAMILY_OPENING_ROWS = [{"id":"fin_open_20261211_wife_0050","date":"2026-12-11","type":"支出","amount":"41538","payMethod":"銀行","user":"老婆","targetUser":"老婆","mainCategory":"股票交易","subCategory":"期初持股","project":"","content":"券商庫存快照；市價 86.15 元；歷史配息 358 元；券商損益 10028 元（僅供參考，不計入日常收支）","ledgerName":"股票帳本","isRepaid":"true","legacyFinanceAction":"","legacyTarget":"","legacyMain":"","legacySub":"","financeId":"fin_open_20261211_wife_0050","financeAction":"stockOpen","stockCode":"0050","stockName":"元大台灣50","quantity":"600","unitPrice":"69.230000","fee":"0","tax":"0","createdAt":"0","financeMemo":"券商庫存快照；市價 86.15 元；歷史配息 358 元；券商損益 10028 元（僅供參考，不計入日常收支）"},{"id":"fin_open_20261211_wife_00878","date":"2026-12-11","type":"支出","amount":"12370","payMethod":"銀行","user":"老婆","targetUser":"老婆","mainCategory":"股票交易","subCategory":"期初持股","project":"","content":"券商庫存快照；市價 27.50 元；歷史配息 500 元；券商損益 -1401 元（僅供參考，不計入日常收支）","ledgerName":"股票帳本","isRepaid":"true","legacyFinanceAction":"","legacyTarget":"","legacyMain":"","legacySub":"","financeId":"fin_open_20261211_wife_00878","financeAction":"stockOpen","stockCode":"00878","stockName":"國泰永續高股息","quantity":"400","unitPrice":"30.925000","fee":"0","tax":"0","createdAt":"0","financeMemo":"券商庫存快照；市價 27.50 元；歷史配息 500 元；券商損益 -1401 元（僅供參考，不計入日常收支）"},{"id":"fin_open_20261211_wife_2330","date":"2026-12-11","type":"支出","amount":"132041","payMethod":"銀行","user":"老婆","targetUser":"老婆","mainCategory":"股票交易","subCategory":"期初持股","project":"","content":"券商庫存快照；市價 2010 元；歷史配息 1516 元；券商損益 28048 元（僅供參考，不計入日常收支）","ledgerName":"股票帳本","isRepaid":"true","legacyFinanceAction":"","legacyTarget":"","legacyMain":"","legacySub":"","financeId":"fin_open_20261211_wife_2330","financeAction":"stockOpen","stockCode":"2330","stockName":"台積電","quantity":"80","unitPrice":"1650.512500","fee":"0","tax":"0","createdAt":"0","financeMemo":"券商庫存快照；市價 2010 元；歷史配息 1516 元；券商損益 28048 元（僅供參考，不計入日常收支）"},{"id":"fin_open_20261211_wife_2887","date":"2026-12-11","type":"支出","amount":"14512","payMethod":"銀行","user":"老婆","targetUser":"老婆","mainCategory":"股票交易","subCategory":"期初持股","project":"","content":"券商庫存快照；市價 30.85 元；歷史配息 0 元；券商損益 -2229 元（僅供參考，不計入日常收支）","ledgerName":"股票帳本","isRepaid":"true","legacyFinanceAction":"","legacyTarget":"","legacyMain":"","legacySub":"","financeId":"fin_open_20261211_wife_2887","financeAction":"stockOpen","stockCode":"2887","stockName":"台新新光金","quantity":"400","unitPrice":"36.280000","fee":"0","tax":"0","createdAt":"0","financeMemo":"券商庫存快照；市價 30.85 元；歷史配息 0 元；券商損益 -2229 元（僅供參考，不計入日常收支）"},{"id":"fin_open_20261211_wife_3189","date":"2026-12-11","type":"支出","amount":"35866","payMethod":"銀行","user":"老婆","targetUser":"老婆","mainCategory":"股票交易","subCategory":"期初持股","project":"","content":"券商庫存快照；老婆所有：兩帳戶分別 27 股／20,599 元、29 股／15,267 元；市價 427.50 元；歷史配息 9 元；券商損益 -12,038 元（僅供參考，不計入日常收支）","ledgerName":"股票帳本","isRepaid":"true","legacyFinanceAction":"","legacyTarget":"","legacyMain":"","legacySub":"","financeId":"fin_open_20261211_wife_3189","financeAction":"stockOpen","stockCode":"3189","stockName":"景碩","quantity":"56","unitPrice":"640.464286","fee":"0","tax":"0","createdAt":"0","financeMemo":"券商庫存快照；老婆所有：兩帳戶分別 27 股／20,599 元、29 股／15,267 元；市價 427.50 元；歷史配息 9 元；券商損益 -12,038 元（僅供參考，不計入日常收支）"},{"id":"fin_open_20261211_husband_0050","date":"2026-12-11","type":"支出","amount":"69540","payMethod":"銀行","user":"老公","targetUser":"老公","mainCategory":"股票交易","subCategory":"期初持股","project":"","content":"券商庫存快照；市價 86.15 元；歷史配息 0 元；券商損益 -12,903 元（僅供參考，不計入日常收支）","ledgerName":"股票帳本","isRepaid":"true","legacyFinanceAction":"","legacyTarget":"","legacyMain":"","legacySub":"","financeId":"fin_open_20261211_husband_0050","financeAction":"stockOpen","stockCode":"0050","stockName":"元大台灣50","quantity":"659","unitPrice":"105.523520","fee":"0","tax":"0","createdAt":"0","financeMemo":"券商庫存快照；市價 86.15 元；歷史配息 0 元；券商損益 -12,903 元（僅供參考，不計入日常收支）"},{"id":"fin_open_20261211_wife_cathay_credit","date":"2026-12-11","type":"收入","amount":"26394","payMethod":"銀行","user":"老婆","targetUser":"老婆","mainCategory":"信用卡債務","subCategory":"期初信用卡","project":"","content":"2026-12-11 信用卡剩餘欠款快照；不重複扣除日常餘額，歷史還款不再扣減此期初欠款。","ledgerName":"貸款帳本","isRepaid":"true","financeId":"fin_open_20261211_wife_cathay_credit","financeAction":"debtOpen","debtName":"國泰信用卡","debtKind":"信用卡","createdAt":"0","financeMemo":"2026-12-11 信用卡剩餘欠款快照；不重複扣除日常餘額，歷史還款不再扣減此期初欠款。","creditLimit":"30000"},{"id":"fin_open_20261211_wife_ctbc_credit","date":"2026-12-11","type":"收入","amount":"15853","payMethod":"銀行","user":"老婆","targetUser":"老婆","mainCategory":"信用卡債務","subCategory":"期初信用卡","project":"","content":"2026-12-11 期初已使用額度：20,000 − 4,147 = 15,853；不重複扣除日常餘額。","ledgerName":"貸款帳本","isRepaid":"true","financeId":"fin_open_20261211_wife_ctbc_credit","financeAction":"debtOpen","debtName":"中信信用卡","debtKind":"信用卡","createdAt":"0","financeMemo":"2026-12-11 期初已使用額度：20,000 − 4,147 = 15,853；不重複扣除日常餘額。","creditLimit":"20000"}];
 const UNIFIED_LEDGERS=['日常帳本','股票帳本','貸款帳本'];
 function unifiedCsvRow(r){
     if(LEGACY_FIN_ACTIONS.includes(r.action))return {...legacyDailyExpense(r),createdAt:r.createdAt||0,financeMemo:r.memo||''};
-    return {...financeViewExpense(r,true),amortMonths:r.action==='cardSpend'?amortMonths(r):'',includeInDaily:r.includeInDaily??'',dailyLinkSnapshot:r.dailyLinkSnapshot?JSON.stringify(r.dailyLinkSnapshot):'',debtLinkSnapshot:r.debtLinkSnapshot?JSON.stringify(r.debtLinkSnapshot):'',user:r.payer||r.owner,targetUser:r.owner,content:r.memo||'',financeMemo:r.memo||'',createdAt:r.createdAt||0,creditLimit:r.creditLimit??'',loanCategory:r.loanCategory||'',dailyTarget:r.dailyTarget||'',dailyMain:r.dailyMain||'',dailySub:r.dailySub||'',dailyProject:r.dailyProject||'',dailyRepaid:r.dailyRepaid??'',reviewPending:r.reviewPending??'',correctionTarget:r.correctionTarget??''};
+    return {...financeViewExpense(r,true),amortMonths:r.action==='cardSpend'?amortMonths(r):'',includeInDaily:r.includeInDaily??'',dailyLinkSnapshot:r.dailyLinkSnapshot?JSON.stringify(r.dailyLinkSnapshot):'',debtLinkSnapshot:r.debtLinkSnapshot?JSON.stringify(r.debtLinkSnapshot):'',user:r.payer||r.owner,targetUser:r.owner,content:r.memo||'',financeMemo:r.memo||'',createdAt:r.createdAt||0,creditLimit:r.creditLimit??'',loanCategory:r.loanCategory||'',dailyTarget:r.dailyTarget||'',dailyMain:r.dailyMain||'',dailySub:r.dailySub||'',dailyProject:r.dailyProject||'',dailyRepaid:r.dailyRepaid??'',reviewPending:r.reviewPending??'',correctionTarget:r.correctionTarget??'',pendingMode:r.pendingMode||''};
 }
 window.exportDataToCSV = async function(){
     if(isSyncing||pendingLedgerWrites)return;
@@ -338,7 +338,7 @@ function unifiedFinanceRecord(item,prior,ts){
     }
     if(action==='debtAdjust'){
       r.reviewPending=item.reviewPending===true||item.reviewPending==='true';
-      if(r.reviewPending){if(item.correctionTarget===''||item.correctionTarget==null||!Number.isFinite(Number(item.correctionTarget))||Number(item.correctionTarget)<0)throw Error('待校正目標金額無效：'+item.id);r.correctionTarget=Number(item.correctionTarget);}
+      if(r.reviewPending){if(item.correctionTarget===''||item.correctionTarget==null||!Number.isFinite(Number(item.correctionTarget))||Number(item.correctionTarget)<0)throw Error('待校正目標金額無效：'+item.id);r.correctionTarget=Number(item.correctionTarget);if(r.debtKind==='信用卡'&&(item.pendingMode==='fixed'||item.pendingMode===undefined&&prior?.pendingMode==='fixed'))r.pendingMode='fixed';}
     }
     return r;
 }
@@ -2845,8 +2845,10 @@ window.updateAdjustDisplay = function() {
     const sysBal=type==='現金'?currentSysBalances.cash:currentSysBalances.bank;
     fEl('adjSysBalance').innerText=sysBal.toLocaleString();actual.value=sysBal;
     const a=currentAdjustAllocation[type];
+    const pending=rawExpensesList.find(e=>!e.isDeleted&&e.ledgerName==='日常帳本'&&e.user===currentAdjustUser&&e.payMethod===type&&isCashCorrection(e));
+    if(pending&&a&&pending.correctionTarget!=null){actual.value=fRound(Number(pending.correctionTarget)-a.reserved);}
     if(a){const parts=[];if(a.rent!==0)parts.push('房租預留 '+fMoney(a.rent));if(a.savings!==0)parts.push('不可動用存款 '+fMoney(a.savings));const note=fEl('adjExcluded');note.hidden=parts.length===0;note.textContent=parts.length?'已排除：'+parts.join('、')+'。請輸入扣除上述金額後的實際可用餘額。':'';}
-    fEl('adjDiffDisplay').innerText='差額：$0';
+    fEl('adjDiffDisplay').innerText='差額：'+signedPendingMoney(fRound(Number(actual.value)-sysBal));
 };
 
 window.submitBalanceAdjustment = async function() {
@@ -2863,7 +2865,7 @@ window.submitBalanceAdjustment = async function() {
     let type = document.getElementById('adjAccountType').value;
     let sysBal = type === '現金' ? currentSysBalances.cash : (type === '銀行' ? currentSysBalances.bank : currentSysBalances.credit);
     
-    if(rawExpensesList.some(e=>!e.isDeleted&&e.ledgerName==='日常帳本'&&e.user===currentAdjustUser&&e.payMethod===type&&isCashCorrection(e)))return alert('此帳戶已有待校正差額，請先到異常頁處理。');
+    const pending=rawExpensesList.find(e=>!e.isDeleted&&e.ledgerName==='日常帳本'&&e.user===currentAdjustUser&&e.payMethod===type&&isCashCorrection(e));
     const snapshot=dailyCorrectionSnapshot(currentAdjustUser), a=snapshot.allocation[type], old=currentAdjustAllocation[type];
     const fresh=snapshot.balances[type==='現金'?'cash':'bank'];
     if(!a||!old||fresh!==sysBal||a.rent!==old.rent||a.savings!==old.savings){
@@ -2873,7 +2875,7 @@ window.submitBalanceAdjustment = async function() {
     let diff = fRound(actual - sysBal);
     const grossTarget=fRound(actual+a.reserved);
     
-    if (diff === 0) {
+    if (diff === 0 && !pending) {
         document.getElementById('adjustBalanceModal').close();
         return;
     }
@@ -2882,12 +2884,12 @@ window.submitBalanceAdjustment = async function() {
     btn.innerText = '處理中...'; btn.disabled = true;
 
     const ledger = document.getElementById('globalLedgerSelect') ? document.getElementById('globalLedgerSelect').value : '日常帳本';
-    const id = Date.now().toString();
+    const id = pending?.id || ('cashadj_'+(globalThis.crypto?.randomUUID?.()||Date.now()+'_'+Math.random().toString(36).slice(2)));
     const nowTs = getSyncTimestamp();
 
     const data = {
         id: id,
-        date: formatDate(new Date()),
+        date: pending?.date||formatDate(new Date()),
         type: diff > 0 ? '收入' : '支出',
         amount: Math.abs(diff),
         payMethod: type, 
@@ -2905,15 +2907,14 @@ window.submitBalanceAdjustment = async function() {
     };
 
     try {
-        await Promise.all([
-            setDoc(doc(db, "expenses", id), data),
-            updateSyncMeta('expense', nowTs)
-        ]);
-        rawExpensesList.push(data);
+        if(pending){const remote=await getDoc(doc(db,'expenses',id));if(!remote.exists()||remote.data().isDeleted||Number(remote.data().updatedAt||0)!==Number(pending.updatedAt||0))throw Error('待確認差額已更新，請重新同步。');}
+        if(diff===0&&!confirm('差額已對平，清除待確認差額？'))return;
+        const batch=writeBatch(db);batch.set(doc(db,'expenses',id),{...data,isDeleted:diff===0});batch.set(doc(db,'manageData',SYNC_META_DOC_ID),{id:SYNC_META_DOC_ID,type:SYNC_META_TYPE,expenseUpdatedAt:nowTs},{merge:true});await batch.commit();
+        rawExpensesList=rawExpensesList.filter(e=>String(e.id)!==String(id));if(diff!==0)rawExpensesList.push(data);
         saveCurrentCache(ledger);
         processAndRenderAll();
 
-        alert(`已將${type}差額新增至「異常」明細！\n請前往異常分頁補齊分類。`);
+        alert(diff===0?'差額已對平。':`已更新${type}待確認差額，尚未計入消費。`);
         document.getElementById('adjustBalanceModal').close();
     } catch(err) {
         alert('校正失敗：' + err.message);
@@ -3255,7 +3256,7 @@ function cardSpendAllowance(records,key,prior=null,totals=null){
  const effective=old?debtLinkRecord(old):null;
  const same=!!old&&debtKey(old)===key;
  const existing=effective&&debtKey(effective)===key?Number(effective.amount)||0:0;
- const available=card?.limit==null?null:fRound(card.limit-card.balance);
+ const available=card?.limit==null?null:fRound(card.limit-card.balance-Math.max(0,pendingDebtDelta(card,cardPending(card,records))));
  const usable=!!card?.openId&&card.includeInDaily!==false&&available!==null;
  // A correction that does not increase an existing expense remains possible even if the card is full.
  const max=usable?Math.max(0,fRound(available+existing),same?Number(old.amount)||0:0):same?Number(old.amount)||0:0;
@@ -3397,6 +3398,11 @@ async function latestFinanceRecords(){
 }
 async function commitFinanceRecord(r,remove=false,correctionConversion=null){
   const remote=await latestFinanceRecords(),prior=remote.find(x=>x.id===r.id);if((remove||financeEdit?.id===r.id)&&(!prior||prior.updatedAt!==r.updatedAt&&prior.updatedAt!==(financeEdit?.updatedAt||0)))throw Error('這筆明細已被其他裝置修改或刪除，請重新整理後再操作。');
+  if(r.action==='debtAdjust'&&r.reviewPending===true&&!remove){
+    if(remote.some(x=>x.id!==r.id&&x.action==='debtAdjust'&&x.reviewPending===true&&debtKey(x)===debtKey(r)))throw Error('此帳戶已有其他待確認差額，請重新同步。');
+    const base=financeTotals(remote).debts.get(debtKey(r));
+    if(!base||fRound(r.correctionTarget-base.balance)!==r.amount)throw Error('欠款已更新，請重新校正。');
+  }
   if(r.action==='saveAdjust'&&!remove){
     validateSavingsCorrection(r);
     const same=remote.find(x=>x.action==='saveAdjust'&&x.reviewPending===true&&x.id!==r.id&&fundKey(x.owner,x.method)===fundKey(r.owner,r.method));
@@ -3417,11 +3423,11 @@ async function commitFinanceRecord(r,remove=false,correctionConversion=null){
     const signed=r.action==='cardSpend'?r.amount:-r.amount;
     const expected=historicalConversion?prior.amount:fRound(correctionConversion.target-card.balance);
     if(!Number.isFinite(expected)||!signed||fRound(signed)!==fRound(expected))throw Error('校正差額已變更，請重新開啟校正。');
-    if(!historicalConversion){const outstanding=fRound(prior.correctionTarget-card.balance),left=fRound(outstanding-signed);if(Math.sign(outstanding)!==Math.sign(signed)||Math.abs(signed)>Math.abs(outstanding)||Boolean(left)!==Boolean(correctionConversion.remaining))throw Error('確認金額超過待確認差額，請重新開啟校正。');}
+    if(!historicalConversion){const outstanding=pendingDebtDelta(card,prior),left=fRound(outstanding-signed);if(Math.sign(outstanding)!==Math.sign(signed)||Math.abs(signed)>Math.abs(outstanding)||Boolean(left)!==Boolean(correctionConversion.remaining))throw Error('確認金額超過待確認差額，請重新開啟校正。');}
   }
   if(!remove&&!correctionConversion)validateCardSpendAllowance(remote,r,prior);
   const remainder=!remove?correctionConversion?.remaining:null;
-  let next=remote.filter(x=>x.id!==r.id);if(!remove)next.push(r);if(remainder){if(!prior?.reviewPending||remainder.id===r.id||remote.some(x=>x.id===remainder.id)||remainder.correctionTarget!==prior.correctionTarget||debtKey(remainder)!==debtKey(r)||fRound(prior.correctionTarget-correctionConversion.target)!==remainder.amount)throw Error('待確認餘額已變更。');next.push(remainder);}
+  let next=remote.filter(x=>x.id!==r.id);if(!remove)next.push(r);if(remainder){if(!prior?.reviewPending||remainder.id===r.id||remote.some(x=>x.id===remainder.id)||debtKey(remainder)!==debtKey(r)||fRound(pendingDebtDelta(financeTotals(remote).debts.get(debtKey(prior)),prior)-(r.action==='cardSpend'?r.amount:-r.amount))!==remainder.amount||fRound(correctionConversion.target+remainder.amount)!==remainder.correctionTarget)throw Error('待確認餘額已變更。');next.push(remainder);}
   if(correctionConversion&&!remove){const before=financeTotals(remote).debts.get(debtKey(r)),after=financeTotals(next).debts.get(debtKey(r));const target=historicalConversion?before.balance:correctionConversion.target;if(!after||fRound(after.balance)!==fRound(target)||after.limit!==before.limit)throw Error('校正後金額不符，未儲存。');}
   if(prior&&!remove){
     const optional=makeOptionalLink(prior,r,remote,next);
@@ -3638,7 +3644,10 @@ function fundOverviewTotal(r){
 }
 const expandedDailyCreditOwners=new Set();
 const cardPending=(x,records=financeRecords())=>records.find(r=>r.action==='debtAdjust'&&r.reviewPending===true&&r.debtKind==='信用卡'&&debtKey(r)===JSON.stringify([x.owner,x.kind,x.name]));
-const pendingAvailableDelta=(x,r)=>r?fRound(x.balance-Number(r.correctionTarget)):0;
+// The most recent observation is a signed difference, not another expense.
+// Legacy pending records use their former target until the next observation.
+function pendingDebtDelta(x,r){return !r?0:r.pendingMode==='fixed'?fRound(Number(r.amount)):fRound(Number(r.correctionTarget)-x.balance);}
+const pendingAvailableDelta=(x,r)=>-pendingDebtDelta(x,r);
 const signedPendingMoney=n=>(n<0?'-':n>0?'+':'')+fMoney(Math.abs(n));
 function openCardPending(x){const r=cardPending(x);openDebtCorrection(x,r||null);}
 
@@ -3799,13 +3808,13 @@ function correctionReasonOptions(delta){return delta>0?[['','請選擇'],['cardS
 function correctionDelta(){
  const x=correctingDebt,r=reviewingCorrection;if(!x||x.kind!=='信用卡')return null;
  if(isHistoricalCardCorrection(r))return r.amount;
- if(r?.reviewPending===true&&x.limit!=null){const full=fRound(r.correctionTarget-x.balance);const n=fNum('pendingConfirmAmount');return fRound(Math.sign(full)*Math.min(Math.abs(full),Math.max(0,n)));}
+ if(r?.reviewPending===true&&x.limit!=null&&!updatingDebtDifference){const full=pendingDebtDelta(x,r);const n=fNum('pendingConfirmAmount');return fRound(Math.sign(full)*Math.min(Math.abs(full),Math.max(0,n)));}
  if(fVal('debtCorrectionValue').trim()===''||x.limit==null)return null;
  return fRound(x.limit-fNum('debtCorrectionValue')-x.balance);
 }
 function updateCorrectionSub(){const m=correctionCategories(),sel=fEl('correctionSub');fillFinanceOptions('correctionSub',[['','請選擇'],...[...(m.get(fVal('correctionMain'))||[])].map(x=>[x,x])],sel.value);}
 function refreshCardCorrectionReason(){
- const x=correctingDebt,r=reviewingCorrection,delta=correctionDelta(),partial=!!(r?.reviewPending===true&&x?.kind==='信用卡'&&x.limit!=null),full=partial?fRound(r.correctionTarget-x.balance):0,classify=!!(r&&x?.kind==='信用卡'&&delta!==null&&delta!==0);
+ const x=correctingDebt,r=reviewingCorrection,delta=correctionDelta(),partial=!!(r?.reviewPending===true&&x?.kind==='信用卡'&&x.limit!=null&&!updatingDebtDifference),full=partial?pendingDebtDelta(x,r):0,classify=!!(r&&!updatingDebtDifference&&x?.kind==='信用卡'&&delta!==null&&delta!==0);
  fEl('pendingConfirmWrap').hidden=!partial||full===0;fEl('pendingConfirmAmount').disabled=!partial||full===0;fEl('pendingConfirmAmount').required=partial&&full!==0;if(partial){fEl('pendingConfirmAmount').max=String(Math.abs(full));fEl('pendingRemain').textContent='確認後剩餘 '+signedPendingMoney(fRound(-full+(delta||0)));}
  if(classify)fillFinanceOptions('correctionReason',correctionReasonOptions(delta),fVal('correctionReason'));
  const reason=fVal('correctionReason'),spend=classify&&delta>0&&reason==='cardSpend',checkout=classify&&delta>0&&reason==='checkout',out=spend||checkout,repay=classify&&delta<0&&reason==='repay';
@@ -3818,13 +3827,15 @@ function refreshCardCorrectionReason(){
  const n=fNum('correctionAmortMonths');fEl('correctionAmortPreview').textContent=amort&&Number.isInteger(n)&&n>=2&&n<=120?'每月約 '+fMoney(Math.abs(delta)/n):'';
  const hist=isHistoricalCardCorrection(r);fEl('correctionDate').readOnly=hist;
  fEl('cardCorrectionHint').hidden=x?.kind!=='信用卡';
- if(x?.kind==='信用卡')fEl('cardCorrectionHint').textContent=hist?'此筆欠款已校正；分類後建立日曆明細，信用卡欠款不重複計算。繳信用卡會扣除所選付款帳戶。':x.limit==null?'尚未設定額度：請先登記總額度（保持目前欠款不變），再校正。':delta===null?'請輸入實際可用額度。':delta===0?'目前沒有差額。':`差額 ${fMoney(Math.abs(delta))}｜${delta>0?'可用額度減少':'可用額度增加'}。${r?'請選擇交易類型及項目。':'先儲存為待確認差額，不計入消費或預算。'}`;
- fEl('debtCorrectionSave').textContent=classify?'確認差額':!r&&x?.kind==='信用卡'&&x.limit!=null?'儲存待確認':partial&&full===0?'清除已對平差額':'儲存';
+ if(x?.kind==='信用卡')fEl('cardCorrectionHint').textContent=hist?'此筆欠款已校正；分類後建立日曆明細，信用卡欠款不重複計算。繳信用卡會扣除所選付款帳戶。':x.limit==null?'尚未設定額度：請先登記總額度（保持目前欠款不變），再校正。':delta===null?'請輸入實際可用額度。':delta===0?'目前沒有差額。':`差額 ${fMoney(Math.abs(delta))}｜${delta>0?'可用額度減少':'可用額度增加'}。${r&&!updatingDebtDifference?'請選擇交易類型及項目。':'儲存最新差額，不計入消費或預算。'}`;
+ fEl('debtCorrectionSave').textContent=updatingDebtDifference?'更新待確認差額':classify?'確認差額':!r&&x?.kind==='信用卡'&&x.limit!=null?'儲存待確認':partial&&full===0?'清除已對平差額':'儲存';
 }
+let updatingDebtDifference=false;
 function openDebtCorrection(x,review=null){
- if(!review){const existing=financeRecords().find(r=>r.action==='debtAdjust'&&r.reviewPending===true&&debtKey(r)===JSON.stringify([x.owner,x.kind,x.name]));if(existing){if(x.kind==='信用卡')review=existing;else return alert('此欠款已有待校正差額，請到日常帳本 → 異常處理。');}}
+ updatingDebtDifference=false;
+ if(!review){const existing=financeRecords().find(r=>r.action==='debtAdjust'&&r.reviewPending===true&&debtKey(r)===JSON.stringify([x.owner,x.kind,x.name]));if(existing){review=existing;updatingDebtDifference=!(x.kind==='信用卡'&&x.limit==null);}}
  correctingDebt=x;reviewingCorrection=review;const card=x.kind==='信用卡',unknown=card&&x.limit==null,hist=isHistoricalCardCorrection(review);
- fEl('debtCorrectionTitle').textContent=hist?'校正明細分類':review&&card?'確認差額':review?'編輯校正':card?'登記待確認差額':'校正';
+ fEl('debtCorrectionTitle').textContent=hist?'校正明細分類':updatingDebtDifference?'更新待確認差額':review&&card?'確認差額':review?'編輯校正':card?'登記待確認差額':'校正';
  fEl('debtCorrectionOwner').textContent=x.owner;
  fEl('debtCorrectionName').textContent=x.name;
  fEl('debtCorrectionCurrentLabel').textContent=card?'目前可用':'目前未還';
@@ -3832,7 +3843,7 @@ function openDebtCorrection(x,review=null){
  fEl('debtCorrectionCurrent').textContent=unknown?'':fMoney(card?fRound(x.limit-x.balance):x.balance);
  fEl('debtCorrectionLabel').textContent=hist?'原校正差額':card?'實際可用餘額':'未還款';
  fEl('debtCorrectionLimitWrap').hidden=!unknown;fEl('debtCorrectionLimit').required=unknown;fEl('debtCorrectionLimit').disabled=!unknown;fEl('debtCorrectionLimit').value=unknown?(review?.creditLimit??''):x.limit??'';
- const v=fEl('debtCorrectionValue');v.readOnly=hist||!!(review?.reviewPending&&card&&!unknown);fEl('pendingConfirmAmount').value=review?.reviewPending&&card&&!unknown?Math.abs(fRound(review.correctionTarget-x.balance)):'';v.value=hist?Math.abs(review.amount):review?(card?fRound((x.limit??review.creditLimit)-review.correctionTarget):review.correctionTarget):unknown?'':card?fRound(x.limit-x.balance):x.balance;
+ const v=fEl('debtCorrectionValue');v.readOnly=hist||!!(review?.reviewPending&&card&&!unknown&&!updatingDebtDifference);fEl('pendingConfirmAmount').value=review?.reviewPending&&card&&!unknown&&!updatingDebtDifference?Math.abs(pendingDebtDelta(x,review)):'';v.value=hist?Math.abs(review.amount):review?(card?fRound((x.limit??review.creditLimit)-x.balance-pendingDebtDelta(x,review)):review.correctionTarget):unknown?'':card?fRound(x.limit-x.balance):x.balance;
  if(card){v.removeAttribute('min');if(unknown||hist)v.removeAttribute('max');else v.max=x.limit;}else{v.min='0';v.removeAttribute('max');}
  fEl('correctionReason').value='';fEl('correctionAmortEnabled').checked=false;fEl('correctionAmortMonths').value='12';fEl('correctionDate').value=review?.date||formatDate(new Date());fEl('correctionDate').min=x.openDate||'';fEl('correctionDate').max=formatDate(new Date());
  fillFinanceOptions('correctionMain',[['','請選擇'],...[...correctionCategories().keys()].map(n=>[n,n])],'');updateCorrectionSub();
@@ -3852,9 +3863,13 @@ fEl('debtCorrectionForm').onsubmit=lockLedgerWrite(async function(e){
  else if(review?(!pending||pending.id!==review.id||pending.updatedAt!==review.updatedAt):!!pending)throw Error('已有其他待校正紀錄或紀錄已更新，請重新同步。');
  const card=x.kind==='信用卡',limit=card?(x.limit??fNum('debtCorrectionLimit')):null,value=fNum('debtCorrectionValue'),target=hist?fresh.balance:card?fRound(limit-value):value;
  if(!hist&&(fVal('debtCorrectionValue').trim()===''||!Number.isFinite(target)||target<0||card&&(!Number.isSafeInteger(limit)||limit<0||(x.limit==null&&fVal('debtCorrectionLimit').trim()===''))))throw Error('請輸入正確金額。');
- let delta=hist?review.amount:fRound(target-fresh.balance);const partial=card&&review?.reviewPending===true&&x.limit!=null;const fullDelta=delta;if(partial&&fullDelta!==0){const n=fNum('pendingConfirmAmount');if(!Number.isFinite(n)||n<=0||n>Math.abs(fullDelta))throw Error('請輸入不超過待確認差額的正數金額。');delta=fRound(Math.sign(fullDelta)*n);}
+ let delta=hist?review.amount:fRound(target-fresh.balance);const partial=card&&review?.reviewPending===true&&x.limit!=null&&!updatingDebtDifference;const fullDelta=partial?pendingDebtDelta(fresh,review):delta;if(partial&&delta!==fullDelta)throw Error('待確認差額已變更，請重新開啟。');if(partial&&fullDelta!==0){const n=fNum('pendingConfirmAmount');if(!Number.isFinite(n)||n<=0||n>Math.abs(fullDelta))throw Error('請輸入不超過待確認差額的正數金額。');delta=fRound(Math.sign(fullDelta)*n);}
  if(card&&x.limit==null&&!hist&&delta!==0)throw Error('請先設定總額度，實際可用填入「總額度－目前欠款 '+fMoney(fresh.balance)+'」，再校正差額。');
- if(card&&review&&(hist||x.limit!=null)&&delta!==0){
+ if(updatingDebtDifference){
+   if(delta===0){if(!confirm('差額已對平，清除待確認差額？'))return;financeEdit=review;try{if(await commitFinanceRecord(review,true)===false)return;}finally{financeEdit=null;}}
+   else {const updated={...review,amount:delta,correctionTarget:target,reviewPending:true,...(card?{pendingMode:'fixed'}:{})};financeEdit=review;try{if(await commitFinanceRecord(updated)===false)return;}finally{financeEdit=null;}}
+   alert('待確認差額已更新，未計入消費或預算。');
+ }else if(card&&review&&(hist||x.limit!=null)&&delta!==0){
    const spend=delta>0,action=spend?'cardSpend':'repay',date=fVal('correctionDate'),reason=fVal('correctionReason');
    if(!correctionReasonOptions(delta).some(([v])=>v&&v===reason))throw Error('請選擇符合差額方向的交易類型。');
    if(!date||date<fresh.openDate||date>formatDate(new Date())||hist&&date!==review.date)throw Error('請選擇有效交易日期。');
@@ -3862,14 +3877,14 @@ fEl('debtCorrectionForm').onsubmit=lockLedgerWrite(async function(e){
    if(!registeredMoneyOwners().includes(payer)||(!spend&&!['現金','銀行'].includes(method)))throw Error('請選擇實際付款人與付款方式。');
    const memo=fVal('correctionMemo').trim(),r={id:review.id,type:FINANCE_TYPE,ledgerName:LOAN_LEDGER,action,owner:x.owner,payer,method,date,amount:Math.abs(delta),debtKind:'信用卡',debtName:x.name,memo,createdAt:review.createdAt??0,updatedAt:review.updatedAt,isDeleted:false};
    if(spend){const checkout=reason==='checkout',main=checkout?'結帳':fVal('correctionMain'),sub=checkout?'結帳':fVal('correctionSub'),u=fVal('correctionTargetUser');if((!checkout&&!correctionCategories().get(main)?.has(sub))||!financeOwners().includes(u))throw Error('請選擇有效的大項目、小項目及被使用者。');const n=!fEl('correctionAmortEnabled').disabled&&fEl('correctionAmortEnabled').checked?parseAmortMonths(fVal('correctionAmortMonths')):1;Object.assign(r,{dailyMain:main,dailySub:sub,dailyTarget:u,dailyProject:fVal('correctionProject'),dailyRepaid:false,amortMonths:n});}
-   financeEdit=review;try{if(await commitFinanceRecord(r,false,{mode:hist?'historical':'pending',target:partial?fRound(fresh.balance+delta):target,updatedAt:review.updatedAt,remaining:partial&&fRound(fullDelta-delta)!==0?{...review,id:'fin_'+(globalThis.crypto?.randomUUID?.()||Date.now()+'_'+Math.random().toString(36).slice(2)),amount:fRound(fullDelta-delta),correctionTarget:target}:null})===false)return;}finally{financeEdit=null;}
+   financeEdit=review;try{if(await commitFinanceRecord(r,false,{mode:hist?'historical':'pending',target:partial?fRound(fresh.balance+delta):target,updatedAt:review.updatedAt,remaining:partial&&fRound(fullDelta-delta)!==0?{...review,id:'fin_'+(globalThis.crypto?.randomUUID?.()||Date.now()+'_'+Math.random().toString(36).slice(2)),amount:fRound(fullDelta-delta),correctionTarget:target,pendingMode:'fixed'}:null})===false)return;}finally{financeEdit=null;}
    alert('校正明細已儲存至日曆，相關資金及欠款已依確認結果更新。');
  }else if(card&&review&&x.limit!=null&&delta===0){
    if(!confirm('目前沒有差額，取消這筆待校正紀錄？'))return;
    financeEdit=review;try{if(await commitFinanceRecord(review,true)===false)return;}finally{financeEdit=null;}
  }else if(delta!==0||card&&x.limit==null||review){
    const r={id:review?.id||'fin_'+(globalThis.crypto?.randomUUID?.()||Date.now()+'_'+Math.random().toString(36).slice(2)),type:FINANCE_TYPE,ledgerName:LOAN_LEDGER,action:'debtAdjust',owner:x.owner,payer:x.owner,method:'銀行',debtKind:x.kind,debtName:x.name,amount:delta,date:review?.date||formatDate(new Date()),memo:'餘額校正',createdAt:review?.createdAt??Date.now(),isDeleted:false,reviewPending:!review,correctionTarget:target};
-   if(review)r.updatedAt=review.updatedAt;if(card&&x.limit==null)r.creditLimit=limit;if(!card)r.loanCategory=x.loanCategory||inferLoanCategory(x.name);
+   if(card&&x.limit!=null&&r.reviewPending)r.pendingMode='fixed';if(review)r.updatedAt=review.updatedAt;if(card&&x.limit==null)r.creditLimit=limit;if(!card)r.loanCategory=x.loanCategory||inferLoanCategory(x.name);
    financeEdit=review||null;try{if(await commitFinanceRecord(r)===false)return;}finally{financeEdit=null;}
    if(!review&&card){expandedDailyCreditOwners.add(x.owner);renderFundsOverview();}
    alert(review?'校正完成。':card?'待確認差額已儲存，尚未計入消費或預算。':'差額已移至日常帳本 → 異常，確認前不會改變餘額。');
@@ -3923,13 +3938,13 @@ window.renderExceptionList=function(){
   if(r.action==='saveAdjust'){
    const x=fundTotals(records).get(fundKey(r.owner,r.method))?.savings||0,delta=fRound(r.correctionTarget-x);
    const box=make(`${r.owner}・${r.method}存款`,`存款差額 ${delta>0?'+':''}${fMoney(delta)}｜目標 ${fMoney(r.correctionTarget)}`);
-   const actions=document.createElement('div');actions.className='correction-review-actions';actions.append(button('編輯',()=>openSavingsCorrection(r.owner,r.method,r)),button('刪除',()=>deleteCorrection(r)));box.append(actions);
+   const actions=document.createElement('div');actions.className='correction-review-actions';actions.append(button('編輯',()=>openSavingsCorrection(r.owner,r.method,r)),button('更新差額',()=>openSavingsCorrection(r.owner,r.method)),button('刪除',()=>deleteCorrection(r)));box.append(actions);
    addRelated(box,records.filter(t=>['saveDeposit','saveWithdraw'].includes(t.action)&&t.owner===r.owner&&t.method===r.method));continue;
   }
-  const x=debts.get(debtKey(r));const delta=x?fRound(r.correctionTarget-x.balance):r.amount;
-  const box=make(`${r.owner}・${r.debtName}`,`欠款差額 ${delta>0?'+':''}${fMoney(delta)}｜目標 ${fMoney(r.correctionTarget)}`);box.classList.add('v23-pending-debt');
+  const x=debts.get(debtKey(r));const delta=x?pendingDebtDelta(x,r):r.amount,card=r.debtKind==='信用卡';
+  const box=make(`${r.owner}・${r.debtName}`,card?`待確認差額 ${signedPendingMoney(-delta)}`:`欠款差額 ${signedPendingMoney(delta)}｜目標 ${fMoney(r.correctionTarget)}`);box.classList.add('v23-pending-debt');
   const actions=document.createElement('div');actions.className='correction-review-actions';
-  if(x)actions.append(button('編輯',()=>openDebtCorrection(x,r)));
+  if(x)actions.append(button(card?'確認差額':'編輯',()=>openDebtCorrection(x,r)),button('更新差額',()=>openDebtCorrection(x)));
   actions.append(button('刪除',()=>deleteCorrection(r)));box.append(actions);
   addRelated(box,records.filter(t=>t.action!=='debtAdjust'&&!FUND_ACTIONS.includes(t.action)&&!STOCK_ACTIONS.includes(t.action)&&!LEGACY_FIN_ACTIONS.includes(t.action)&&debtKey(t)===debtKey(r)));
  }
@@ -3937,7 +3952,7 @@ window.renderExceptionList=function(){
   const box=make(`${e.user}・${e.payMethod}`,`${e.date}｜${e.type}差額 ${fMoney(e.amount)}`);
   const actions=document.createElement('div');actions.className='correction-review-actions';
   if(e.amount!==0)actions.append(button('編輯',()=>window.editExpense(e.id)));
-  actions.append(button('刪除',()=>window.deleteExpense(e.id)));box.append(actions);
+  actions.append(button('更新差額',()=>{window.openAdjustBalanceModal(e.user);fEl('adjAccountType').value=e.payMethod;window.updateAdjustDisplay();}),button('刪除',()=>window.deleteExpense(e.id)));box.append(actions);
   addRelated(box,records.filter(r=>CASH_ACTIONS.includes(r.action)&&r.method===e.payMethod&&(r.payer===e.user||r.owner===e.user)));
   const related=box.querySelector('details');for(const t of validExpenseData.filter(t=>!t.financeId&&(isTransferRecord(t)||isCashDepositRecord(t)||isCashWithdrawRecord(t))&&(t.user===e.user||t.parsedTargets?.includes(e.user)))){const row=document.createElement('div');row.className='correction-related-row';const label=document.createElement('span');label.textContent=`${t.date} ${t.subCategory} ${fMoney(t.amount)}`;row.append(label,button('編輯',()=>window.editExpense(t.id)));related.append(row);}
  }
@@ -4035,7 +4050,7 @@ function openSavingsCorrection(owner,method='銀行',review=null){
  if(!['老婆','老公'].includes(owner)||!financeOwners().includes(owner))return alert('請先確認使用者。');
  savingsCorrection={owner,review};fEl('savingCorrectionOwner').textContent=owner;fEl('savingCorrectionTitle').textContent=review?'編輯':'校正';
  fEl('savingCorrectionMethod').value=method;fEl('savingCorrectionMethod').disabled=!!review;
- refreshSavingsCorrection();fEl('savingCorrectionValue').value=review?review.correctionTarget:savingsCorrection.current;
+ refreshSavingsCorrection();fEl('savingCorrectionValue').value=review?review.correctionTarget:(financeRecords().find(r=>r.action==='saveAdjust'&&r.reviewPending===true&&fundKey(r.owner,r.method)===fundKey(owner,method))?.correctionTarget??savingsCorrection.current);
  fEl('savingCorrectionDialog').showModal();
 }
 function refreshSavingsCorrection(){if(!savingsCorrection)return;const method=fVal('savingCorrectionMethod');const current=fundTotals(financeRecords()).get(fundKey(savingsCorrection.owner,method))?.savings||0;savingsCorrection.current=current;fEl('savingCorrectionCurrent').textContent=fMoney(current);fEl('savingCorrectionValue').value=current;}
@@ -4048,12 +4063,13 @@ fEl('savingCorrectionForm').onsubmit=lockLedgerWrite(async e=>{
   const records=await latestFinanceRecords(),key=fundKey(owner,method),fresh=fundTotals(records).get(key)?.savings||0;
   if(fresh!==current)throw Error('存款已更新，請返回重新校正。');
   const pending=records.find(r=>r.action==='saveAdjust'&&r.reviewPending===true&&fundKey(r.owner,r.method)===key);
-  if(review?(!pending||pending.id!==review.id||pending.updatedAt!==review.updatedAt):!!pending)throw Error('此帳戶已有待校正或紀錄已更新，請到日常帳本 → 異常處理。');
+  if(review&&(!pending||pending.id!==review.id||pending.updatedAt!==review.updatedAt))throw Error('紀錄已更新，請重新同步。');
   const delta=fRound(target-fresh);
-  if(delta!==0||review){
-   const r={id:review?.id||'fin_'+(globalThis.crypto?.randomUUID?.()||Date.now()+'_'+Math.random().toString(36).slice(2)),type:FINANCE_TYPE,ledgerName:STOCK_LEDGER,action:'saveAdjust',owner,payer:owner,method,date:formatDate(new Date()),amount:delta,memo:'存款校正',createdAt:Date.now(),isDeleted:false,reviewPending:!review,correctionTarget:target};
-   if(review)r.updatedAt=review.updatedAt;
-   financeEdit=review||null;try{if(await commitFinanceRecord(r)===false)return;}finally{financeEdit=null;}
+  if(!review&&pending&&delta===0){if(!confirm('差額已對平，清除待校正差額？'))return;financeEdit=pending;try{if(await commitFinanceRecord(pending,true)===false)return;}finally{financeEdit=null;}}
+  else if(delta!==0||review){
+   const r={id:review?.id||pending?.id||'fin_'+(globalThis.crypto?.randomUUID?.()||Date.now()+'_'+Math.random().toString(36).slice(2)),type:FINANCE_TYPE,ledgerName:STOCK_LEDGER,action:'saveAdjust',owner,payer:owner,method,date:formatDate(new Date()),amount:delta,memo:'存款校正',createdAt:Date.now(),isDeleted:false,reviewPending:!review,correctionTarget:target};
+   if(review||pending){r.updatedAt=(review||pending).updatedAt;r.createdAt=(review||pending).createdAt;}
+   financeEdit=review||pending||null;try{if(await commitFinanceRecord(r)===false)return;}finally{financeEdit=null;}
    alert(review?'校正完成，日常可用資金已連動。':'差額已移至日常帳本 → 異常，確認前不會改變餘額。');
   }
   fEl('savingCorrectionDialog').close();savingsCorrection=null;
