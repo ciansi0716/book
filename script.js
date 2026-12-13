@@ -3221,7 +3221,11 @@ function restoreLinkOptions(r,item,prior){
   r[key]=linkSnapshot(x);
  }
 }
-function cardDailyAvailable(x){return !x||x.includeInDaily===false||x.limit==null?0:x.limit-x.balance;}
+// V44: show the latest observed available balance without recognizing an expense.
+function cardActualAvailable(x,records=financeRecords()){
+ return !x||x.limit==null?null:fRound(x.limit-x.balance+pendingAvailableDelta(x,cardPending(x,records)));
+}
+function cardDailyAvailable(x,records=financeRecords()){return !x||x.includeInDaily===false?0:cardActualAvailable(x,records)??0;}
 function financeTotals(records,strict=false){
   const stocks=new Map(),debts=new Map();
   if(strict)fundTotals(records,true);
@@ -3448,7 +3452,7 @@ async function commitFinanceRecord(r,remove=false,correctionConversion=null){
     if(!beforeCard||!afterCard)throw Error('找不到信用卡資料，請先同步再操作。');
     const lines=[`確定刪除 ${prior.date} ${prior.owner}・${prior.debtName} 的歷史校正？`,
       `欠款：${fMoney(beforeCard.balance)} → ${fMoney(afterCard.balance)}`];
-    if(beforeCard.limit!=null&&afterCard.limit!=null)lines.push(`可用額度：${fMoney(beforeCard.limit-beforeCard.balance)} → ${fMoney(afterCard.limit-afterCard.balance)}`);
+    if(beforeCard.limit!=null&&afterCard.limit!=null)lines.push(`可用額度：${fMoney(cardActualAvailable(beforeCard,remote))} → ${fMoney(cardActualAvailable(afterCard,next))}`);
     const pending=cardPending(beforeCard,remote);
     if(pending)lines.push(`待確認差額：${signedPendingMoney(pendingAvailableDelta(beforeCard,pending))} → ${signedPendingMoney(pendingAvailableDelta(afterCard,pending))}`);
     lines.push('此校正已生效，刪除將撤銷原本的欠款調整；不會新增消費或刪除其他交易。');
@@ -3479,7 +3483,7 @@ function renderFinancePanel(){
   const el=fEl('financePanel');if(!el||!isFinanceLedger())return;
   const cardPage=!isStockLedger()&&fEl('page-finance-extra').classList.contains('active');
   (cardPage?fEl('financeExtraMount'):fEl('page-finance-overview')).append(el);el.hidden=false;
-  const {stocks,debts}=financeTotals(financeRecords()),sum=(arr,key)=>arr.reduce((a,b)=>a+b[key],0);let html='';
+  const records=financeRecords(),{stocks,debts}=financeTotals(records),sum=(arr,key)=>arr.reduce((a,b)=>a+b[key],0);let html='';
   if(isStockLedger()){
     const rows=[...stocks.values()].filter(x=>isMoneyOwner(x.owner)&&(x.quantity>0||x.cost>0));
     const owners=['老公','老婆'];
@@ -3491,7 +3495,7 @@ function renderFinancePanel(){
     const metrics=(items)=>`<div class="debt-metrics${items.length===1?' debt-metrics-single':''}">${portfolioMetrics(items)}</div>`;
     const cardMetrics=(items,total=false)=>{
       const known=items.filter(x=>x.limit!=null);
-      return metrics([[total?'總額度':'額度',fMoney(sum(known,'limit'))],[total?'總欠款':'欠款',fMoney(sum(items,'balance')),'#ad2455'],[total?'總可用':'可用',fMoney(sum(known,'limit')-sum(known,'balance')),'#333']]);
+      return metrics([[total?'總額度':'額度',fMoney(sum(known,'limit'))],[total?'總欠款':'欠款',fMoney(sum(items,'balance')),'#ad2455'],[total?'總可用':'可用',fMoney(known.reduce((a,x)=>a+(cardActualAvailable(x,records)??0),0)),'#333']]);
     };
     const renderItem=x=>`<article class="portfolio-item debt-item"><div class="debt-item-top"><div class="portfolio-name debt-name">${cardPage||x.name===(x.loanCategory||inferLoanCategory(x.name))?'':`<span class="portfolio-code">${fText(x.loanCategory||inferLoanCategory(x.name))}</span>`}<span>${fText(cardPage?(x.name.replace(/信用卡$/,'').trim()||x.name):x.name)}</span></div><div class="compact-actions debt-actions"><button type="button" class="finance-small-btn" data-${prefix}-adjust="${x.j}">校正</button></div></div>${cardPage?cardMetrics([x]):metrics([['未還款',fMoney(x.balance),'#ad2455']])}</article>`;
     html=(cardPage?`<section class="portfolio-owner portfolio-debt debt-summary"><div class="portfolio-head"><span>信用卡</span></div><div class="portfolio-list">${cardMetrics(rows,true)}</div></section>`:'')+owners.map((owner,i)=>{
@@ -3514,7 +3518,7 @@ function initFinanceUI(){
 
 // 信用卡：以期初剩餘欠款為基準，後續刷卡、還款由連動主檔計算。
 function creditInfo(owner){const cards=[...financeTotals(financeRecords()).debts.values()].filter(x=>x.kind==='信用卡'&&x.owner===owner);const knownAvailable=cards.reduce((a,x)=>a+cardDailyAvailable(x),0);return {cards,knownAvailable,label:fMoney(knownAvailable)};}
-function creditCardsHtml(owner){return creditInfo(owner).cards.map(x=>`<div class="credit-line"><span>${fText(x.name)}｜欠款 ${fMoney(x.balance)}｜可用 ${fMoney(x.limit==null?0:x.limit-x.balance)}</span>${x.openId?` <button type="button" class="finance-small-btn" onclick="editCreditOpening('${fText(x.openId)}')">編輯</button>`:''}</div>`).join('');}
+function creditCardsHtml(owner){return creditInfo(owner).cards.map(x=>`<div class="credit-line"><span>${fText(x.name)}｜欠款 ${fMoney(x.balance)}｜可用 ${fMoney(cardActualAvailable(x)??0)}</span>${x.openId?` <button type="button" class="finance-small-btn" onclick="editCreditOpening('${fText(x.openId)}')">編輯</button>`:''}</div>`).join('');}
 window.editCreditOpening=id=>{const r=financeRecordForExpense(id);if(r)openFinanceForm('debtOpen',r);};
 function amortFormEligible(){
  const f=fEl('expenseForm'),id=fVal('expenseId');
@@ -3547,7 +3551,7 @@ function refreshCardSpendGuard(){
  let text='',blocked=false;
  if(!key){
   const cards=[...financeTotals(records).debts.values()].filter(x=>x.kind==='信用卡'&&x.openId&&x.owner===fVal('user')&&x.includeInDaily!==false);
-  text=cards.length&&cards.every(x=>x.limit!=null&&fRound(x.limit-x.balance)<=0)?'信用卡可用餘額已用完，無法紀錄，請先繳信用卡。':'請先選擇付款人及信用卡。';blocked=true;
+  text=cards.length&&cards.every(x=>x.limit!=null&&cardSpendAllowance(records,JSON.stringify([x.owner,x.kind,x.name]),null).available<=0)?'信用卡可用餘額已用完，無法紀錄，請先繳信用卡。':'請先選擇付款人及信用卡。';blocked=true;
  }else if(a.max<=0||!a.usable&&!a.same){text=cardSpendMessage(a);blocked=true;}
  else {amount.max=String(a.max);text='可用額度 '+(a.available==null?'未設定':fMoney(Math.max(0,a.available)));if(a.same)text+='（修正上限 '+fMoney(a.max)+'）';if(Number(amount.value)>a.max){text='刷卡金額超過 '+fMoney(a.max)+'，無法紀錄，請先繳信用卡。';amount.setCustomValidity(text);note.classList.add('credit-guard-error');}}
  if(blocked){amount.readOnly=true;if(!prior)amount.value='';if(key)select.setCustomValidity(text);note.classList.add('credit-guard-error');}
@@ -3619,7 +3623,7 @@ function fundsOverviewData(owners, records, getBalance, mode){
   const {stocks,debts}=financeTotals(records),funds=[...fundTotals(records).values()];
   return owners.map(owner=>{
     if(mode!==STOCK_LEDGER&&mode!==LOAN_LEDGER){
-      const b=getBalance(owner),cards=[...debts.values()].filter(x=>x.kind==='信用卡'&&x.owner===owner),active=cards.filter(x=>x.includeInDaily!==false),known=active.filter(x=>x.limit!=null),credit=active.reduce((a,x)=>a+cardDailyAvailable(x),0),complete=known.length===active.length;
+      const b=getBalance(owner),cards=[...debts.values()].filter(x=>x.kind==='信用卡'&&x.owner===owner),active=cards.filter(x=>x.includeInDaily!==false),known=active.filter(x=>x.limit!=null),credit=active.reduce((a,x)=>a+cardDailyAvailable(x,records),0),complete=known.length===active.length;
       return {owner,items:[{label:'信用卡',value:credit,known:known.length>0||!active.length,complete,missing:active.length?'額度未設定':'未登記'},{label:'現金',value:b.cash,known:true,complete:true},{label:'銀行',value:b.bank,known:true,complete:true}],cashTotal:b.cash+b.bank,rent:funds.filter(x=>x.owner===owner).reduce((a,x)=>a+x.rent,0)};
     }
     if(mode===STOCK_LEDGER){const cash=funds.filter(x=>x.owner===owner&&x.method==='現金').reduce((a,x)=>a+x.savings,0),bank=funds.filter(x=>x.owner===owner&&x.method==='銀行').reduce((a,x)=>a+x.savings,0),cost=[...stocks.values()].filter(x=>x.owner===owner).reduce((a,x)=>a+x.cost,0);return {owner,items:[{label:'現金',value:cash,known:true,complete:true},{label:'銀行',value:bank,known:true,complete:true},{label:'股票',value:cost,known:true,complete:true}]};}
@@ -3656,7 +3660,7 @@ function renderFundsOverview(){
   const mode=currentLedgerName(),daily=mode==='日常帳本',owners=moneyOwners();
   const rows=fundsOverviewData(owners,financeRecords(),window.getUserBalance,mode);
   const cardSettings=daily?[...financeTotals(financeRecords()).debts.values()].filter(x=>x.kind==='信用卡'&&isMoneyOwner(x.owner)&&x.openId):[];
-  const cardSettingsHtml=owner=>cardSettings.map((x,i)=>x.owner===owner?`<label class="daily-card-setting"><span>${fText(x.name)}<small>${x.includeInDaily===false?'僅還款':`可用 ${fMoney(x.limit==null?0:x.limit-x.balance)}`}</small></span><span class="daily-card-check"><input type="checkbox" data-card-include="${i}" ${x.includeInDaily!==false?'checked':''}>計入日常資金</span></label><div class="pending-card-row"><span>待確認差額</span><strong class="pending-amount ${pendingAvailableDelta(x,cardPending(x))<0?'pending-minus':pendingAvailableDelta(x,cardPending(x))>0?'pending-plus':''}">${fText(signedPendingMoney(pendingAvailableDelta(x,cardPending(x))))}</strong><button type="button" class="finance-small-btn" data-card-pending="${i}">確認差額</button></div>`:'').join('');
+  const cardSettingsHtml=owner=>cardSettings.map((x,i)=>x.owner===owner?`<label class="daily-card-setting"><span>${fText(x.name)}<small>${x.includeInDaily===false?'僅還款｜':''}<span class="card-actual-available">${x.limit==null?'額度未設定':`可用 ${fMoney(cardActualAvailable(x))}`}</span></small></span><span class="daily-card-check"><input type="checkbox" data-card-include="${i}" ${x.includeInDaily!==false?'checked':''}>計入日常資金</span></label><div class="pending-card-row"><span>待確認差額</span><strong class="pending-amount ${pendingAvailableDelta(x,cardPending(x))<0?'pending-minus':pendingAvailableDelta(x,cardPending(x))>0?'pending-plus':''}">${fText(signedPendingMoney(pendingAvailableDelta(x,cardPending(x))))}</strong><button type="button" class="finance-small-btn" data-card-pending="${i}">確認差額</button></div>`:'').join('');
   const note=mode===STOCK_LEDGER?'現金為不可動用存款；股票以持有成本計算，不含預留房租。':mode===LOAN_LEDGER?'顯示貸款與信用卡剩餘欠款。':'總共包含信用卡可用額度、現金及銀行；信用額度不是自有資金。現金及銀行已扣除不可動用存款與預留房租。';
   const renderRow=(r,i,all=false)=>{
     const total=fundOverviewTotal(r),totalLabel='總共';
@@ -3840,7 +3844,7 @@ function openDebtCorrection(x,review=null){
  fEl('debtCorrectionName').textContent=x.name;
  fEl('debtCorrectionCurrentLabel').textContent=card?'目前可用':'目前未還';
  fEl('debtCorrectionCurrentWrap').hidden=unknown;
- fEl('debtCorrectionCurrent').textContent=unknown?'':fMoney(card?fRound(x.limit-x.balance):x.balance);
+ fEl('debtCorrectionCurrent').textContent=unknown?'':fMoney(card?cardActualAvailable(x):x.balance);
  fEl('debtCorrectionLabel').textContent=hist?'原校正差額':card?'實際可用餘額':'未還款';
  fEl('debtCorrectionLimitWrap').hidden=!unknown;fEl('debtCorrectionLimit').required=unknown;fEl('debtCorrectionLimit').disabled=!unknown;fEl('debtCorrectionLimit').value=unknown?(review?.creditLimit??''):x.limit??'';
  const v=fEl('debtCorrectionValue');v.readOnly=hist||!!(review?.reviewPending&&card&&!unknown&&!updatingDebtDifference);fEl('pendingConfirmAmount').value=review?.reviewPending&&card&&!unknown&&!updatingDebtDifference?Math.abs(pendingDebtDelta(x,review)):'';v.value=hist?Math.abs(review.amount):review?(card?fRound((x.limit??review.creditLimit)-x.balance-pendingDebtDelta(x,review)):review.correctionTarget):unknown?'':card?fRound(x.limit-x.balance):x.balance;
@@ -3931,7 +3935,7 @@ window.renderExceptionList=function(){
  const make=(name,sub)=>{const box=document.createElement('article');box.className='correction-review-card';const head=document.createElement('strong');head.textContent=name;const info=document.createElement('div');info.textContent=sub;box.append(head,info);panel.append(box);return box;};
  const deleteCorrection=lockLedgerWrite(async r=>{
   if(pendingLedgerWrites>1)return alert('正在處理其他交易，請稍後再操作。');
-  if(r.reviewPending===true&&!confirm('確定刪除這筆待確認差額？刪除後不會改變原本餘額，也不會計入消費。'))return;
+  if(r.reviewPending===true&&!confirm('確定刪除這筆待確認差額？刪除後不會改變已確認的帳面欠款或消費；信用卡實際可用顯示將重新計算。'))return;
   try{financeEdit=null;if(await commitFinanceRecord(r,true)===false)return;alert('已刪除。');}catch(err){alert('刪除失敗：'+err.message);}
  });
  for(const r of pending){
@@ -3989,7 +3993,7 @@ function buildReviewRows(old,newRecord,before,after,oldDaily,newDaily){
  const bt=financeTotals(before),at=financeTotals(after);
  if(old?.action==='debtAdjust'&&old.debtKind==='信用卡'&&old.reviewPending===true){const key=debtKey(old),a=bt.debts.get(key),b=at.debts.get(key),remaining=after.find(r=>r.action==='debtAdjust'&&r.reviewPending===true&&debtKey(r)===key);if(a&&b)metric('信用卡｜'+old.owner+'・'+old.debtName+' 待確認差額',pendingAvailableDelta(a,old),pendingAvailableDelta(b,remaining),signedPendingMoney);}
  for(const k of new Set([...bt.stocks.keys(),...at.stocks.keys()])){const a=bt.stocks.get(k),b=at.stocks.get(k),n=(b||a).owner+'・'+(b||a).code;metric('存款帳本｜'+n+' 股數',a?.quantity||0,b?.quantity||0,x=>String(fRound(x))+' 股');metric('存款帳本｜'+n+' 成本',a?.cost||0,b?.cost||0);metric('存款帳本｜'+n+' 賣出損益',a?.realized||0,b?.realized||0);metric('存款帳本｜'+n+' 賣出金額',a?.sold||0,b?.sold||0);}
- for(const k of new Set([...bt.debts.keys(),...at.debts.keys()])){const a=bt.debts.get(k),b=at.debts.get(k),n=(b||a).owner+'・'+(b||a).name;metric('貸款帳本｜'+n+' 欠款',a?.balance||0,b?.balance||0);if((b||a).kind==='信用卡'){metric('信用卡｜'+n+' 額度',a?.limit||0,b?.limit||0);metric('日常帳本｜'+n+' 可用',cardDailyAvailable(a),cardDailyAvailable(b));if((b||a).includeInDaily===false&&a?.limit!=null&&b?.limit!=null)metric('信用卡｜'+n+' 實際可用額度（僅還款）',a.limit-a.balance,b.limit-b.balance);}}
+ for(const k of new Set([...bt.debts.keys(),...at.debts.keys()])){const a=bt.debts.get(k),b=at.debts.get(k),n=(b||a).owner+'・'+(b||a).name;metric('貸款帳本｜'+n+' 欠款',a?.balance||0,b?.balance||0);if((b||a).kind==='信用卡'){metric('信用卡｜'+n+' 額度',a?.limit||0,b?.limit||0);metric('日常帳本｜'+n+' 可用',cardDailyAvailable(a,before),cardDailyAvailable(b,after));if((b||a).includeInDaily===false&&a?.limit!=null&&b?.limit!=null)metric('信用卡｜'+n+' 實際可用額度（僅還款）',cardActualAvailable(a,before),cardActualAvailable(b,after));}}
  const bf=fundTotals(before),af=fundTotals(after);
  for(const k of new Set([...bf.keys(),...af.keys()])){const a=bf.get(k),b=af.get(k),n=(b||a).owner+'・'+(b||a).method;metric('存款帳本｜'+n+' 存款',a?.savings||0,b?.savings||0);metric('日常帳本｜'+n+' 房租預留',a?.rent||0,b?.rent||0);}
  const owners=new Set([...financeOwners(),oldDaily?.user,newDaily?.user,...String(oldDaily?.targetUser||'').split(','),...String(newDaily?.targetUser||'').split(',')].filter(Boolean));
@@ -4120,7 +4124,7 @@ window.deleteItem=async function(type,id){
 function v23MoneyStyle(root){
  if(!root)return;
  const parse=t=>{const m=String(t).trim().match(/^([+−-]?)\s*\$?\s*([+−-]?)\s*(\d[\d,]*(?:\.\d+)?)\s*(%)?$/);return m?Number(m[3].replaceAll(',',''))*((m[1]==='-'||m[1]==='−'||m[2]==='-'||m[2]==='−')?-1:1):null;};
- const nodes=root.querySelectorAll('strong,b,output,.review-before,.review-after,.compare-val-main,.compare-diff,.budget-rem-label + strong,#adjSysBalance,.daily-card-setting small');
+ const nodes=root.querySelectorAll('strong,b,output,.review-before,.review-after,.compare-val-main,.compare-diff,.budget-rem-label + strong,#adjSysBalance,.daily-card-setting small,.card-actual-available');
  for(const el of nodes){if(el.children.length)continue;const t=el.textContent.trim(),context=el.closest('.review-change'),heading=context?.querySelector('header span')?.textContent||'';const metric=el.parentElement?.querySelector(':scope > span:first-child')?.textContent||'';const debt=el.classList.contains('v23-debt-money')||!!el.closest('#fundsOverview.v23-loan')||/欠款|未還款/.test(metric)||/欠款|未還款/.test(heading)||el.id==='debtCorrectionCurrent'&&fEl('debtCorrectionCurrentLabel').textContent==='目前未還';
   if(!debt&&!/[\$%]/.test(t)&&el.id!=='adjSysBalance')continue;
   const n=parse(t.replace(/^可用\s*/,''));if(n==null)continue;el.style.setProperty('color',debt||n<0?'#c62828':n>0?'#16803c':'#555','important');
