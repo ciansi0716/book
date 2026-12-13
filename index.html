@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
   <title>家庭記帳</title>
   
-  <link rel="stylesheet" href="style.css?v=40pendingdifference">
+  <link rel="stylesheet" href="style.css?v=42rentcorrection">
 </head>
 <body>
 
@@ -250,9 +250,10 @@
         <div><label>使用者</label><output id="adjUserName" class="correction-readonly"></output></div>
         <div><label for="adjAccountType">校正帳戶</label><select id="adjAccountType" required onchange="updateAdjustDisplay()"><option value="現金">現金</option><option value="銀行">銀行</option><option value="信用卡">信用卡</option></select></div>
         <div id="adjCardWrap" hidden><label for="adjCardSelect">信用卡</label><select id="adjCardSelect" disabled></select></div>
-        <div id="adjBalanceWrap"><label>目前餘額</label><output class="correction-readonly">$<span id="adjSysBalance">0</span></output></div>
-        <div id="adjActualWrap"><label for="adjActualBalance">實際總餘額</label><input type="number" id="adjActualBalance" required step="0.01" inputmode="decimal"></div>
+        <div id="adjBalanceWrap"><label>目前可用餘額</label><output class="correction-readonly">$<span id="adjSysBalance">0</span></output></div>
+        <div id="adjActualWrap"><label for="adjActualBalance">實際可用餘額</label><input type="number" id="adjActualBalance" required step="0.01" inputmode="decimal"></div>
       </div>
+      <div id="adjExcluded" class="correction-diff" style="text-align:left" hidden></div>
       <div id="adjDiffDisplay" class="correction-diff" aria-live="polite"></div>
       <button type="submit" class="correction-save" id="adjSubmitBtn">儲存</button>
     </form>
@@ -354,6 +355,6 @@
 </div><button class="correction-save" type="submit" id="savingCorrectionSave">儲存</button>
 </form></dialog>
 <dialog id="editReviewDialog" class="correction-entry" aria-labelledby="editReviewTitle"><div class="correction-form"><div class="correction-head"><button id="editReviewBack" type="button" class="correction-back">返回</button><strong id="editReviewTitle">確認修正</strong><span id="editReviewStep"></span></div><div id="editReviewBody"></div><div class="review-footer"><button id="editReviewPrev" type="button" class="correction-back" hidden>上一步</button><button id="editReviewNext" type="button" class="correction-save">確認修正</button></div></div></dialog>
-<script type="module" src="script.js?v=40pendingdifference"></script>
+<script type="module" src="script.js?v=42rentcorrection"></script>
 </body>
 </html>

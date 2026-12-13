@@ -70,6 +70,7 @@ const compareColors = ['#F44336', '#2196F3', '#4CAF50', '#FF9800', '#9C27B0'];
 let isGroupedView = false;
 let currentAdjustUser = '';
 let currentSysBalances = { cash: 0, bank: 0, credit: 0 };
+let currentAdjustAllocation = {};
 
 // 省額度自動同步控制變數
 let isSyncing = false;
@@ -1145,12 +1146,13 @@ function initUI() {
     const adjInput = document.getElementById('adjActualBalance');
     if(adjInput) {
         adjInput.addEventListener('input', function() {
-            let actual = Number(this.value) || 0;
+            let actual = this.value.trim()===''?NaN:Number(this.value);
             let type = document.getElementById('adjAccountType').value;
             let sysBal = type === '現金' ? currentSysBalances.cash : (type === '銀行' ? currentSysBalances.bank : currentSysBalances.credit);
             
-            let diff = actual - sysBal;
+            let diff = fRound(actual - sysBal);
             let display = document.getElementById('adjDiffDisplay');
+            if(!Number.isFinite(diff)){display.textContent='請輸入實際可用餘額';return;}
             if (diff > 0) {
                 display.innerHTML = `差額: <span style="color:#4CAF50;">+$${diff.toLocaleString()}</span>`;
             } else if (diff < 0) {
@@ -2797,9 +2799,25 @@ window.getUserBalance = function(userName) {
 const getUnallocatedBalance=window.getUserBalance;
 window.getUserBalance=function(userName){const b=getUnallocatedBalance(userName);if(currentLedgerName()==='日常帳本'){const m=fundTotals(financeRecords());for(const method of ['現金','銀行']){const x=m.get(fundKey(userName,method));if(x)b[method==='現金'?'cash':'bank']-=x.savings+x.rent;}}return b;};
 
+// V42: daily correction is based on spendable funds, not the gross account.
+// Keep correctionTarget in gross-account units for compatibility with existing
+// pending differences: moving money into/out of reserved funds is not a loss.
+function dailyCorrectionSnapshot(owner){
+    const gross=getUnallocatedBalance(owner), funds=fundTotals(financeRecords());
+    const balances={...gross}, allocation={};
+    for(const [method,key] of [['現金','cash'],['銀行','bank']]){
+        const f=funds.get(fundKey(owner,method));
+        const rent=fRound(f?.rent||0),savings=fRound(f?.savings||0),reserved=fRound(rent+savings);
+        allocation[method]={rent,savings,reserved,gross:fRound(gross[key])};
+        balances[key]=fRound(gross[key]-reserved);
+    }
+    return {balances,allocation};
+}
 window.openAdjustBalanceModal = function(userName) {
     currentAdjustUser = userName;
-    currentSysBalances = getUnallocatedBalance(userName); // 校正輸入實際帳戶餘額（含預留及存款）
+    const snapshot=dailyCorrectionSnapshot(userName);
+    currentSysBalances=snapshot.balances;
+    currentAdjustAllocation=snapshot.allocation;
     
     document.getElementById('adjUserName').innerText = userName;
     document.getElementById('adjAccountType').value = '現金'; 
@@ -2816,7 +2834,7 @@ window.updateAdjustDisplay = function() {
     const type=fVal('adjAccountType'),card=type==='信用卡',select=fEl('adjCardSelect'),actual=fEl('adjActualBalance'),btn=fEl('adjSubmitBtn');
     fEl('adjCardWrap').hidden=!card;select.disabled=!card;
     fEl('adjBalanceWrap').hidden=card;fEl('adjActualWrap').hidden=card;actual.disabled=card;
-    fEl('adjDiffDisplay').hidden=card;btn.textContent=card?'下一步':'儲存';btn.disabled=false;
+    fEl('adjDiffDisplay').hidden=card;fEl('adjExcluded').hidden=true;btn.textContent=card?'下一步':'儲存';btn.disabled=false;
     if(card){
         const cards=dailyCorrectionCards(currentAdjustUser);
         select.replaceChildren();
@@ -2826,6 +2844,8 @@ window.updateAdjustDisplay = function() {
     }
     const sysBal=type==='現金'?currentSysBalances.cash:currentSysBalances.bank;
     fEl('adjSysBalance').innerText=sysBal.toLocaleString();actual.value=sysBal;
+    const a=currentAdjustAllocation[type];
+    if(a){const parts=[];if(a.rent!==0)parts.push('房租預留 '+fMoney(a.rent));if(a.savings!==0)parts.push('不可動用存款 '+fMoney(a.savings));const note=fEl('adjExcluded');note.hidden=parts.length===0;note.textContent=parts.length?'已排除：'+parts.join('、')+'。請輸入扣除上述金額後的實際可用餘額。':'';}
     fEl('adjDiffDisplay').innerText='差額：$0';
 };
 
@@ -2844,7 +2864,14 @@ window.submitBalanceAdjustment = async function() {
     let sysBal = type === '現金' ? currentSysBalances.cash : (type === '銀行' ? currentSysBalances.bank : currentSysBalances.credit);
     
     if(rawExpensesList.some(e=>!e.isDeleted&&e.ledgerName==='日常帳本'&&e.user===currentAdjustUser&&e.payMethod===type&&isCashCorrection(e)))return alert('此帳戶已有待校正差額，請先到異常頁處理。');
+    const snapshot=dailyCorrectionSnapshot(currentAdjustUser), a=snapshot.allocation[type], old=currentAdjustAllocation[type];
+    const fresh=snapshot.balances[type==='現金'?'cash':'bank'];
+    if(!a||!old||fresh!==sysBal||a.rent!==old.rent||a.savings!==old.savings){
+        currentSysBalances=snapshot.balances;currentAdjustAllocation=snapshot.allocation;
+        window.updateAdjustDisplay();return alert('帳戶餘額或預留金額已變動，請重新輸入實際可用餘額。');
+    }
     let diff = fRound(actual - sysBal);
+    const grossTarget=fRound(actual+a.reserved);
     
     if (diff === 0) {
         document.getElementById('adjustBalanceModal').close();
@@ -2870,7 +2897,7 @@ window.submitBalanceAdjustment = async function() {
         subCategory: '未選擇小項目',
         project: '',
         content: `手動${type}校正差額`,
-        correctionTarget: actual,
+        correctionTarget: grossTarget,
         ledgerName: ledger,
         isRepaid: false,
         isDeleted: false,
@@ -3409,6 +3436,18 @@ async function commitFinanceRecord(r,remove=false,correctionConversion=null){
     if(fingerprint(latest)!==fingerprint(remote))throw Error('確認期間連動資料已更新，請重新同步後再編輯。');
   }
   financeTotals(next,true);
+  // V41: an applied historical correction affects debt; preview the actual reversal before deleting.
+  if(remove&&isHistoricalCardCorrection(prior)){
+    const key=debtKey(prior),beforeCard=financeTotals(remote).debts.get(key),afterCard=financeTotals(next).debts.get(key);
+    if(!beforeCard||!afterCard)throw Error('找不到信用卡資料，請先同步再操作。');
+    const lines=[`確定刪除 ${prior.date} ${prior.owner}・${prior.debtName} 的歷史校正？`,
+      `欠款：${fMoney(beforeCard.balance)} → ${fMoney(afterCard.balance)}`];
+    if(beforeCard.limit!=null&&afterCard.limit!=null)lines.push(`可用額度：${fMoney(beforeCard.limit-beforeCard.balance)} → ${fMoney(afterCard.limit-afterCard.balance)}`);
+    const pending=cardPending(beforeCard,remote);
+    if(pending)lines.push(`待確認差額：${signedPendingMoney(pendingAvailableDelta(beforeCard,pending))} → ${signedPendingMoney(pendingAvailableDelta(afterCard,pending))}`);
+    lines.push('此校正已生效，刪除將撤銷原本的欠款調整；不會新增消費或刪除其他交易。');
+    if(!confirm(lines.join('\n')))return false;
+  }
   if(!remove&&!correctionConversion)validateCardDebtIncrease(remote,next,r,prior);
   const ts=getSyncTimestamp(),payload={...r,updatedAt:ts,isDeleted:remove};const daily=remove?null:financeDailyExpense(payload),batch=writeBatch(db);
   if(remove)batch.delete(doc(db,'manageData',r.id));else batch.set(doc(db,'manageData',r.id),payload);if(remainder)batch.set(doc(db,'manageData',remainder.id),{...remainder,updatedAt:ts});
@@ -3875,29 +3914,34 @@ window.renderExceptionList=function(){
   }box.append(d);
  };
  const make=(name,sub)=>{const box=document.createElement('article');box.className='correction-review-card';const head=document.createElement('strong');head.textContent=name;const info=document.createElement('div');info.textContent=sub;box.append(head,info);panel.append(box);return box;};
+ const deleteCorrection=lockLedgerWrite(async r=>{
+  if(pendingLedgerWrites>1)return alert('正在處理其他交易，請稍後再操作。');
+  if(r.reviewPending===true&&!confirm('確定刪除這筆待確認差額？刪除後不會改變原本餘額，也不會計入消費。'))return;
+  try{financeEdit=null;if(await commitFinanceRecord(r,true)===false)return;alert('已刪除。');}catch(err){alert('刪除失敗：'+err.message);}
+ });
  for(const r of pending){
   if(r.action==='saveAdjust'){
    const x=fundTotals(records).get(fundKey(r.owner,r.method))?.savings||0,delta=fRound(r.correctionTarget-x);
    const box=make(`${r.owner}・${r.method}存款`,`存款差額 ${delta>0?'+':''}${fMoney(delta)}｜目標 ${fMoney(r.correctionTarget)}`);
-   const actions=document.createElement('div');actions.className='correction-review-actions';actions.append(button('編輯',()=>openSavingsCorrection(r.owner,r.method,r)),button('刪除',lockLedgerWrite(async()=>{if(!confirm('取消此筆待校正差額？'))return;try{financeEdit=null;await commitFinanceRecord(r,true);}catch(err){alert('刪除失敗：'+err.message);}})));box.append(actions);
+   const actions=document.createElement('div');actions.className='correction-review-actions';actions.append(button('編輯',()=>openSavingsCorrection(r.owner,r.method,r)),button('刪除',()=>deleteCorrection(r)));box.append(actions);
    addRelated(box,records.filter(t=>['saveDeposit','saveWithdraw'].includes(t.action)&&t.owner===r.owner&&t.method===r.method));continue;
   }
   const x=debts.get(debtKey(r));const delta=x?fRound(r.correctionTarget-x.balance):r.amount;
   const box=make(`${r.owner}・${r.debtName}`,`欠款差額 ${delta>0?'+':''}${fMoney(delta)}｜目標 ${fMoney(r.correctionTarget)}`);box.classList.add('v23-pending-debt');
   const actions=document.createElement('div');actions.className='correction-review-actions';
   if(x)actions.append(button('編輯',()=>openDebtCorrection(x,r)));
-  actions.append(button('刪除',lockLedgerWrite(async()=>{if(!confirm('取消此筆待校正差額？'))return;try{financeEdit=null;await commitFinanceRecord(r,true);}catch(err){alert('刪除失敗：'+err.message);}})));box.append(actions);
+  actions.append(button('刪除',()=>deleteCorrection(r)));box.append(actions);
   addRelated(box,records.filter(t=>t.action!=='debtAdjust'&&!FUND_ACTIONS.includes(t.action)&&!STOCK_ACTIONS.includes(t.action)&&!LEGACY_FIN_ACTIONS.includes(t.action)&&debtKey(t)===debtKey(r)));
  }
  for(const e of cashPending){
   const box=make(`${e.user}・${e.payMethod}`,`${e.date}｜${e.type}差額 ${fMoney(e.amount)}`);
   const actions=document.createElement('div');actions.className='correction-review-actions';
   if(e.amount!==0)actions.append(button('編輯',()=>window.editExpense(e.id)));
-  actions.append(button(e.amount===0?'完成':'刪除',()=>window.deleteExpense(e.id)));box.append(actions);
+  actions.append(button('刪除',()=>window.deleteExpense(e.id)));box.append(actions);
   addRelated(box,records.filter(r=>CASH_ACTIONS.includes(r.action)&&r.method===e.payMethod&&(r.payer===e.user||r.owner===e.user)));
   const related=box.querySelector('details');for(const t of validExpenseData.filter(t=>!t.financeId&&(isTransferRecord(t)||isCashDepositRecord(t)||isCashWithdrawRecord(t))&&(t.user===e.user||t.parsedTargets?.includes(e.user)))){const row=document.createElement('div');row.className='correction-related-row';const label=document.createElement('span');label.textContent=`${t.date} ${t.subCategory} ${fMoney(t.amount)}`;row.append(label,button('編輯',()=>window.editExpense(t.id)));related.append(row);}
  }
- if(historical.length){const heading=document.createElement('h3');heading.textContent='歷史信用卡校正（尚未分類）';panel.append(heading);for(const r of historical){const x=debts.get(debtKey(r));const box=make(`${r.date}｜${r.owner}・${r.debtName}`,`已校正欠款 ${r.amount>0?'+':''}${fMoney(r.amount)}｜尚未建立日曆明細`);const actions=document.createElement('div');actions.className='correction-review-actions';if(x)actions.append(button('選擇項目',()=>openDebtCorrection(x,r)));box.append(actions);}}
+ if(historical.length){const heading=document.createElement('h3');heading.textContent='歷史信用卡校正（尚未分類）';panel.append(heading);for(const r of historical){const x=debts.get(debtKey(r));const box=make(`${r.date}｜${r.owner}・${r.debtName}`,`已校正欠款 ${r.amount>0?'+':''}${fMoney(r.amount)}｜尚未建立日曆明細`);const actions=document.createElement('div');actions.className='correction-review-actions';if(x)actions.append(button('選擇項目',()=>openDebtCorrection(x,r)));actions.append(button('刪除',()=>deleteCorrection(r)));box.append(actions);}}
  // The original list continues to show unrelated exceptions only; correction cards replace duplicates.
  if(cashPending.length){const saved=exceptionExpenseData;try{exceptionExpenseData=saved.filter(e=>!isCashCorrection(e));originalExceptionRenderer();if(!exceptionExpenseData.length)list.replaceChildren();}finally{exceptionExpenseData=saved;}}
  list.prepend(panel);
