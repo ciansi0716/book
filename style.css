@@ -488,3 +488,48 @@ body.v23-compact .bottom-nav{bottom:var(--v25-nav-inset,0px);}
 #correctionAmortWrap .amort-check{display:flex;align-items:center;gap:8px;font-size:15px;margin:2px 0}#correctionAmortWrap input[type=checkbox]{width:18px;height:18px;flex:none}#correctionAmortFields{align-items:end}#correctionReason{font-size:16px}
 
 #fundsOverview .pending-card-row{display:flex;align-items:center;gap:8px;padding:3px 0 7px;margin:0;line-height:1.35;font-size:15px;border:0;background:none}#fundsOverview .pending-card-row .pending-amount{margin-left:auto;white-space:nowrap;color:#777}#fundsOverview .pending-card-row .pending-minus{color:#c62828}#fundsOverview .pending-card-row .pending-plus{color:#16803c}#fundsOverview .pending-card-row button{white-space:nowrap;flex-shrink:0}#pendingRemain{align-self:end}
+
+
+/* V45: detail visibility on narrow Android/iOS browser viewports.
+   Preserve one line where it fits; wrap instead of hiding overflow. */
+#page-chart-detail, #page-chart-detail .list-section, #pageChartDetailList,
+#page-home, #page-home .list-section, #expenseList, #exceptionList {
+  min-width:0; max-width:100%;
+}
+#pageChartDetailList .v31-line {
+  flex-wrap:wrap; overflow:visible; white-space:normal; row-gap:7px;
+}
+#pageChartDetailList .v45-detail-heading {
+  display:flex; flex:0 1 auto; align-items:center; gap:9px; min-width:0; max-width:100%;
+}
+#pageChartDetailList .v31-sub.detail-tag {
+  flex:0 1 auto; min-width:0; white-space:normal; overflow-wrap:anywhere;
+}
+#pageChartDetailList .v31-date {white-space:nowrap;}
+#pageChartDetailList .v31-tags {
+  flex:0 1 auto; min-width:0; max-width:100%; flex-wrap:wrap; white-space:normal;
+}
+#pageChartDetailList .v31-pay.detail-project-tag,
+#pageChartDetailList .v31-person.detail-user-tag {
+  max-width:100%; min-width:0; white-space:normal; overflow-wrap:anywhere;
+}
+#pageChartDetailList .v31-amount {
+  flex:0 1 auto; min-width:0; max-width:100%; overflow-wrap:anywhere;
+}
+#pageChartDetailList .v31-entry, #pageChartDetailList .v31-note {
+  max-width:100%; overflow:visible; overflow-wrap:anywhere;
+}
+#expenseList .v45-daily-layout {gap:8px; flex-wrap:wrap;}
+#expenseList .v45-daily-main {min-width:0; overflow-wrap:anywhere;}
+#expenseList .v45-daily-tags {min-width:0; max-width:100%;}
+#expenseList .v45-daily-tags > * {min-width:0; max-width:100%; overflow-wrap:anywhere; white-space:normal;}
+#expenseList .v45-daily-tags > .cat-emoji {flex:0 0 auto;}
+#expenseList .v45-daily-amount {flex:0 1 auto; max-width:100%; overflow-wrap:anywhere; margin-left:auto;}
+#expenseList .v45-daily-amount > div {flex-wrap:wrap;}
+#expenseList .stock-history-top, #expenseList .stock-history-bottom {flex-wrap:wrap;}
+#expenseList .stock-history-actions {flex-shrink:1; max-width:100%; flex-wrap:wrap; overflow:visible;}
+#expenseList .stock-history-amount {max-width:100%; white-space:normal; overflow-wrap:anywhere;}
+#exceptionList .v45-exception-tags {flex-wrap:wrap; overflow-wrap:anywhere;}
+#exceptionList .v45-exception-tags > * {min-width:0; max-width:100%; overflow-wrap:anywhere;}
+#financeInsights .finance-account-top, #financeInsights .repay-record-bottom {flex-wrap:wrap; gap:6px;}
+#financeInsights .finance-account-top > * {min-width:0; max-width:100%; overflow-wrap:anywhere; white-space:normal;}

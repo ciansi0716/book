@@ -1652,10 +1652,10 @@ window.renderDailyList = function() {
         }
 
         return `
-        <div style="padding:12px 0; border-bottom:1px solid #f0f0f0;">
-            <div style="display:flex; justify-content:space-between; align-items:flex-start;">
-                <div style="flex:1;">
-                    <div style="display:flex; align-items:center; flex-wrap:wrap; gap:5px;">
+        <div class="v45-daily-entry" style="padding:12px 0; border-bottom:1px solid #f0f0f0;">
+            <div class="v45-daily-layout" style="display:flex; justify-content:space-between; align-items:flex-start;">
+                <div class="v45-daily-main" style="flex:1;">
+                    <div class="v45-daily-tags" style="display:flex; align-items:center; flex-wrap:wrap; gap:5px;">
                         <span class="cat-emoji">${emoji}</span>
                         <span class="detail-tag">${e.subCategory}</span>
                         ${payBadge}
@@ -1666,7 +1666,7 @@ window.renderDailyList = function() {
                     </div>
                     ${contentHtml}
                 </div>
-                <div style="text-align:right; min-width:70px;">
+                <div class="v45-daily-amount" style="text-align:right; min-width:70px;">
                     <div style="color:${color}; font-weight:bold; font-size:16px; margin-bottom:4px;">${sign}$${amt.toLocaleString()}</div>
                     <div style="display:flex; gap:8px; justify-content:flex-end; align-items:center;">
                         ${actionsHtml}
@@ -1715,7 +1715,7 @@ window.renderExceptionList = function() {
                 <div style="font-weight:bold; font-size:15px; text-decoration: line-through; color:#999;">${e.subCategory}</div>
                 <div style="color:${e.type === '收入' ? '#4CAF50' : '#ef5350'}; font-weight:bold;">$${Number(e.amount).toLocaleString()}</div>
             </div>
-            <div style="font-size:12px; color:#888; margin-bottom:8px; display:flex; align-items:center; gap:6px;">
+            <div class="v45-exception-tags" style="font-size:12px; color:#888; margin-bottom:8px; display:flex; align-items:center; gap:6px;">
                 <span style="background:#ffebee; color:#c62828; padding:2px 6px; border-radius:4px; font-weight:bold;">⚠️ ${e.exceptionReason}</span>
                 <span>${window.formatSlashDate(e.date)}</span>
                 <span class="detail-user-tag" style="${userStyle}">${e.user}</span>
@@ -2052,7 +2052,7 @@ window.openChartDetail = function(label, source = "original") {
         const amountText = (signed<0?'-':signed>0?'+':'')+'$'+Math.abs(signed).toLocaleString('zh-TW',{maximumFractionDigits:2});
         const cls = signed<0?'v31-negative':signed>0?'v31-positive':'v31-zero';
         const date = String(e.date||'').replace(/-/g,'/');
-        return `<article class="v31-entry v36-editable" data-detail-index="${index}" role="button" tabindex="0" aria-label="${esc('編輯 ' + date + ' ' + (e.subCategory || '明細'))}"><div class="v31-line"><time class="v31-date" datetime="${esc(e.date)}">${esc(date)}</time><span class="cat-emoji v31-icon">${esc(e.mainCategory===NON_EXPENSE_MAIN?getIcon(e.subCategory,'小分類'):getIcon(e.mainCategory,'大分類'))}</span><span class="detail-tag v31-sub" title="${esc(e.subCategory)}">${esc(e.subCategory)}</span><span class="v31-tags">${pay(e)}${e.user?people(e.user):''}${targetHtml}</span><span class="v31-amount ${cls}">${amountText}</span></div>${e.content||budgetDetailActive&&expenseMonths(e)>1?`<div class="v31-note">${esc([e.content,budgetDetailActive&&expenseMonths(e)>1?'分月攤平 '+expenseMonths(e)+' 個月':''].filter(Boolean).join(' · '))}</div>`:''}</article>`;
+        return `<article class="v31-entry v36-editable" data-detail-index="${index}" role="button" tabindex="0" aria-label="${esc('編輯 ' + date + ' ' + (e.subCategory || '明細'))}"><div class="v31-line"><span class="v45-detail-heading"><time class="v31-date" datetime="${esc(e.date)}">${esc(date)}</time><span class="cat-emoji v31-icon">${esc(e.mainCategory===NON_EXPENSE_MAIN?getIcon(e.subCategory,'小分類'):getIcon(e.mainCategory,'大分類'))}</span><span class="detail-tag v31-sub" title="${esc(e.subCategory)}">${esc(e.subCategory)}</span></span><span class="v31-tags">${pay(e)}${e.user?people(e.user):''}${targetHtml}</span><span class="v31-amount ${cls}">${amountText}</span></div>${e.content||budgetDetailActive&&expenseMonths(e)>1?`<div class="v31-note">${esc([e.content,budgetDetailActive&&expenseMonths(e)>1?'分月攤平 '+expenseMonths(e)+' 個月':''].filter(Boolean).join(' · '))}</div>`:''}</article>`;
     }).join('') : '<div class="empty-state">無明細資料</div>';
     // Use the original transaction ID, never the proportional amount displayed in statistics.
     listEl.querySelectorAll('[data-detail-index]').forEach(row=>{
