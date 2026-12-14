@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
   <title>家庭記帳</title>
   
-  <link rel="stylesheet" href="style.css?v=45detailvisibility">
+  <link rel="stylesheet" href="style.css?v=46latestdifference">
 </head>
 <body>
 
@@ -327,6 +327,7 @@
         <div><label>名稱</label><output id="debtCorrectionName" class="correction-readonly"></output></div>
         <div id="debtCorrectionLimitWrap" hidden><label for="debtCorrectionLimit">信用卡額度</label><input id="debtCorrectionLimit" type="number" min="0" step="1" inputmode="numeric"></div>
         <div id="debtCorrectionCurrentWrap"><label id="debtCorrectionCurrentLabel">目前餘額</label><output id="debtCorrectionCurrent" class="correction-readonly"></output></div>
+        <div id="cardCorrectionInputModeWrap" hidden><label for="cardCorrectionInputMode">校正方式</label><select id="cardCorrectionInputMode" disabled><option value="short">最新少了金額</option><option value="extra">最新多了金額</option><option value="available">實際可用餘額</option></select></div>
         <div><label for="debtCorrectionValue"><span id="debtCorrectionLabel"></span></label><input id="debtCorrectionValue" type="number" step="0.01" inputmode="numeric" required></div>
       </div>
       <div id="pendingConfirmWrap" hidden class="correction-grid"><div><label for="pendingConfirmAmount">本次確認金額</label><input id="pendingConfirmAmount" type="number" step="0.01" min="0.01" inputmode="decimal" disabled></div><div id="pendingRemain" class="v38-correction-hint"></div></div><div id="cardCorrectionHint" class="v38-correction-hint" hidden></div>
@@ -355,6 +356,6 @@
 </div><button class="correction-save" type="submit" id="savingCorrectionSave">儲存</button>
 </form></dialog>
 <dialog id="editReviewDialog" class="correction-entry" aria-labelledby="editReviewTitle"><div class="correction-form"><div class="correction-head"><button id="editReviewBack" type="button" class="correction-back">返回</button><strong id="editReviewTitle">確認修正</strong><span id="editReviewStep"></span></div><div id="editReviewBody"></div><div class="review-footer"><button id="editReviewPrev" type="button" class="correction-back" hidden>上一步</button><button id="editReviewNext" type="button" class="correction-save">確認修正</button></div></div></dialog>
-<script type="module" src="script.js?v=45detailvisibility"></script>
+<script type="module" src="script.js?v=46latestdifference"></script>
 </body>
 </html>
