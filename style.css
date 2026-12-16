@@ -533,3 +533,10 @@ body.v23-compact .bottom-nav{bottom:var(--v25-nav-inset,0px);}
 #exceptionList .v45-exception-tags > * {min-width:0; max-width:100%; overflow-wrap:anywhere;}
 #financeInsights .finance-account-top, #financeInsights .repay-record-bottom {flex-wrap:wrap; gap:6px;}
 #financeInsights .finance-account-top > * {min-width:0; max-width:100%; overflow-wrap:anywhere; white-space:normal;}
+
+/* V47: accessible, native repayment reminder checkbox. */
+#entryBody #repayMemoRow{grid-template-columns:minmax(0,1fr) auto;align-items:end!important}
+#entryBody .repay-marker-col{width:auto;max-width:none;overflow:visible;align-self:end}
+#entryBody .repay-marker-label{display:flex;align-items:center;gap:7px;min-height:35px;padding:0 6px;margin:0;cursor:pointer;white-space:nowrap;font-size:15px;font-weight:700;color:#c62828;touch-action:manipulation;user-select:none}
+#entryBody #isRepaidCheckbox{appearance:auto;-webkit-appearance:checkbox;box-sizing:border-box;width:22px;height:22px;min-width:22px;flex:0 0 22px;margin:0;padding:0;accent-color:#ad2455;cursor:pointer;pointer-events:auto}
+#entryBody #repayMarkerText.is-paid{color:#16803c}

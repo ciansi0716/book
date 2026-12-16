@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
   <title>家庭記帳</title>
   
-  <link rel="stylesheet" href="style.css?v=46latestdifference">
+  <link rel="stylesheet" href="style.css?v=47repaymarker">
 </head>
 <body>
 
@@ -292,12 +292,13 @@
         <div class="form-group" id="dailyCardWrap" hidden><label id="dailyCardLabel">信用卡銀行</label><select id="dailyCardSelect"></select><div class="budget-note" id="dailyCardNote"></div></div><div class="form-group"><label>專案 (選填) <span class="quick-add" onclick="quickAdd('專案')">➕新增</span></label><select id="project" name="project"><option value="">無</option></select></div>
         
         <div class="form-group" id="amortWrap" hidden><label class="amort-check"><input type="checkbox" id="amortEnabled"> 分月攤平（折舊）</label><div id="amortFields" hidden><label for="amortMonths">攤平月數</label><input id="amortMonths" type="number" min="2" max="120" step="1" value="12" inputmode="numeric" disabled><div id="amortPreview" class="budget-note"></div></div></div>
-        <!-- 備註與已還款狀態 -->
-        <div class="form-group row" style="align-items: center;">
-          <div class="col" style="flex: 2;"><label>備註</label><input type="text" name="content"></div>
-          <div class="col" style="flex: 1; padding-top: 15px;">
-            <label style="cursor:pointer; display:flex; align-items:center; gap:5px; font-weight:bold; color:#e65100;">
-              <input type="checkbox" id="isRepaidCheckbox" style="width:18px; height:18px;"> 標記已還
+        <!-- 還款標記僅供備忘，不涉及資金連動 -->
+        <div class="form-group row" id="repayMemoRow">
+          <div class="col"><label for="expenseMemoInput">備註</label><input id="expenseMemoInput" type="text" name="content"></div>
+          <div class="col repay-marker-col">
+            <label for="isRepaidCheckbox" class="repay-marker-label" title="勾選代表已還，僅供備忘，不影響金額">
+              <input type="checkbox" id="isRepaidCheckbox" aria-label="標記已還">
+              <span id="repayMarkerText">未還</span>
             </label>
           </div>
         </div>
@@ -356,6 +357,6 @@
 </div><button class="correction-save" type="submit" id="savingCorrectionSave">儲存</button>
 </form></dialog>
 <dialog id="editReviewDialog" class="correction-entry" aria-labelledby="editReviewTitle"><div class="correction-form"><div class="correction-head"><button id="editReviewBack" type="button" class="correction-back">返回</button><strong id="editReviewTitle">確認修正</strong><span id="editReviewStep"></span></div><div id="editReviewBody"></div><div class="review-footer"><button id="editReviewPrev" type="button" class="correction-back" hidden>上一步</button><button id="editReviewNext" type="button" class="correction-save">確認修正</button></div></div></dialog>
-<script type="module" src="script.js?v=46latestdifference"></script>
+<script type="module" src="script.js?v=47repaymarker"></script>
 </body>
 </html>

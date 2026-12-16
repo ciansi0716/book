@@ -334,6 +334,7 @@ function unifiedFinanceRecord(item,prior,ts){
     }else{r.debtName=String(item.debtName||'').trim();r.debtKind=item.debtKind;if(!r.debtName||!['貸款','信用卡'].includes(r.debtKind))throw Error('欠款名稱或種類不完整：'+item.id);
       if(r.debtKind==='貸款'&&LOAN_CATEGORIES.includes(item.loanCategory||prior?.loanCategory))r.loanCategory=item.loanCategory||prior.loanCategory;
       if(['debtOpen','debtAdjust'].includes(action)&&r.debtKind==='信用卡'){const v=item.creditLimit;if(v!==undefined&&v!==''){r.creditLimit=Number(v);if(!Number.isSafeInteger(r.creditLimit)||r.creditLimit<0)throw Error('信用卡額度無效');}else if(prior?.creditLimit!=null)r.creditLimit=prior.creditLimit;}
+      if(action==='repay'&&((item.dailyRepaid!==undefined&&item.dailyRepaid!=='')||prior?.dailyRepaid!==undefined))r.dailyRepaid=repayBool(item.dailyRepaid!==undefined&&item.dailyRepaid!==''?item.dailyRepaid:prior.dailyRepaid);
       if(action==='cardSpend'){if(r.debtKind!=='信用卡'||method!=='信用卡'||!item.dailyMain||!item.dailySub||!item.dailyTarget||owner!==payer)throw Error('刷卡資料不完整：'+item.id);Object.assign(r,{dailyMain:item.dailyMain,dailySub:item.dailySub,dailyTarget:item.dailyTarget,dailyProject:item.dailyProject||'',dailyRepaid:item.dailyRepaid===true||item.dailyRepaid==='true',amortMonths:parseAmortMonths(item.amortMonths??prior?.amortMonths??1)});}
     }
     if(action==='debtAdjust'){
@@ -402,44 +403,48 @@ window.importFamilyOpening=async function(){
 // ==========================================
 // 🚀 快速切換還款狀態
 // ==========================================
-window.toggleRepayStatus = function(id, currentStatus) {
-    if(String(id).startsWith("fin_"))return alert("連動交易請使用編輯功能。");
-    if(String(id).startsWith('fin_'))return alert('請使用連動交易的編輯功能。');
-    let newStatus = !currentStatus;
-    const nowTs = getSyncTimestamp();
-    const currentLedger = document.getElementById('globalLedgerSelect').value;
-    
-    // 樂觀更新本機陣列與快取
-    let rawExp = rawExpensesList.find(e => String(e.id) === String(id));
-    if (rawExp) {
-        rawExp.isRepaid = newStatus;
-        rawExp.updatedAt = nowTs;
-    }
-    let exp = validExpenseData.find(e => e.id.toString() === String(id));
-    if (exp) {
-        exp.isRepaid = newStatus;
-        exp.isRepaidBool = newStatus;
-    }
-    saveCurrentCache(currentLedger);
-
-    if (document.getElementById('page-home').classList.contains('active')) window.renderDailyList();
-    if (document.getElementById('page-charts').classList.contains('active')) window.renderChart();
-    if (document.getElementById('page-chart-detail').classList.contains('active')) window.openChartDetail(currentChartDetailLabel, chartDetailSource);
-    if (document.getElementById('page-compare').classList.contains('active')) window.renderComparePage();
-
-    return Promise.all([
-        setDoc(doc(db, "expenses", String(id)), { isRepaid: newStatus, updatedAt: nowTs }, { merge: true }),
-        updateSyncMeta('expense', nowTs)
-    ]).catch(err => {
-        console.error("狀態更新失敗：", err);
-        if (rawExp) rawExp.isRepaid = currentStatus;
-        if (exp) {
-            exp.isRepaid = currentStatus;
-            exp.isRepaidBool = currentStatus;
-        }
-        saveCurrentCache(currentLedger);
-        window.renderDailyList();
-    });
+// V47: a repayment mark is metadata, not a financial transaction.
+const repayBool=value=>value===true||value==='true';
+function updateRepayMarker(){const check=document.getElementById('isRepaidCheckbox'),label=document.getElementById('repayMarkerText');check.disabled=false;label.textContent=check.checked?'已還':'未還';label.classList.toggle('is-paid',check.checked);}
+document.getElementById('isRepaidCheckbox').addEventListener('change',updateRepayMarker);
+let repayEditSnapshot=null;
+function dailyRepayFormSnapshot(){
+ const form=document.getElementById('expenseForm');
+ return JSON.stringify([Object.fromEntries(new FormData(form).entries()),fVal('dailyCardSelect'),fEl('amortEnabled').checked,fVal('amortMonths')]);
+}
+function markOnlyEdit(){
+ return fVal('expenseOperation')==='edit'&&repayEditSnapshot?.id===fVal('expenseId')&&repayEditSnapshot.fields===dailyRepayFormSnapshot()&&repayEditSnapshot.checked!==fEl('isRepaidCheckbox').checked;
+}
+function canMarkRepay(e){
+ return !!e&&!isFinanceLedger()&&!isTransferRecord(e)&&!isCashDepositRecord(e)&&!isCashWithdrawRecord(e)&&!isCheckoutRecord(e)&&(!e.financeId||['cardSpend','rentPay'].includes(e.financeAction)||e.financeAction==='repay'&&financeRecordForExpense(e.id)?.dailyRepaid!==undefined);
+}
+async function saveRepayMark(id,checked){
+ id=String(id);
+ const raw=rawExpensesList.find(x=>String(x.id)===id&&!x.isDeleted);
+ if(!raw)throw Error('原始明細已不存在，請重新同步。');
+ const linked=financeRecordForExpense(id);
+ if((raw.financeId||id.startsWith('fin_'))&&(!linked||!['cardSpend','rentPay','repay'].includes(linked.action)))throw Error('此筆連動明細不支援還款備忘，請重新同步。');
+ const remote=await getDoc(doc(db,'expenses',id));
+ if(!remote.exists()||remote.data().isDeleted===true||Number(remote.data().updatedAt||0)!==Number(raw.updatedAt||0))throw Error('原始明細已更新，請重新同步。');
+ if(linked){
+  const master=await getDoc(doc(db,'manageData',id));
+  if(!master.exists()||master.data().isDeleted===true||Number(master.data().updatedAt||0)!==Number(linked.updatedAt||0))throw Error('連動明細已更新，請重新同步。');
+ }
+ const ts=getSyncTimestamp(),batch=writeBatch(db);
+ // Only the marker and sync timestamp are updated. Never regenerate linked amounts,
+ // discard a correction snapshot, or run card-spending validations for this action.
+ batch.set(doc(db,'expenses',id),{isRepaid:checked,updatedAt:ts},{merge:true});
+ if(linked)batch.set(doc(db,'manageData',id),{dailyRepaid:checked,updatedAt:ts},{merge:true});
+ batch.set(doc(db,'manageData',SYNC_META_DOC_ID),{id:SYNC_META_DOC_ID,type:SYNC_META_TYPE,expenseUpdatedAt:ts,...(linked?{manageUpdatedAt:ts}:{})},{merge:true});
+ await batch.commit();
+ Object.assign(raw,{isRepaid:checked,updatedAt:ts});
+ if(linked){Object.assign(linked,{dailyRepaid:checked,updatedAt:ts});financeReadCache=null;}
+ saveCurrentCache(currentLedgerName());
+ processAndRenderAll();
+}
+window.toggleRepayStatus = async function(id,currentStatus){
+ try{await saveRepayMark(id,!repayBool(currentStatus));}
+ catch(err){alert('還款標記未儲存：'+err.message);window.renderDailyList();}
 };
 
 // ==========================================
@@ -1069,6 +1074,7 @@ function initUI() {
         document.getElementById('payMethod').value = '';
         for(const id of ['user','targetUser','mainCategory','subCategory'])document.getElementById(id).value='';
         document.getElementById('isRepaidCheckbox').checked = false;
+        repayEditSnapshot=null;updateRepayMarker();
         window.updateFormDropdowns();
         refreshDailyCardSelect('');
         document.getElementById('addModal').style.display = 'flex';
@@ -1619,7 +1625,7 @@ window.renderDailyList = function() {
 
         // 🌟 勾選框還款按鈕處理 (整合在第一行標籤列)
         let repayBadge = '';
-        if (isShared && !isTransfer && !isCheckout && !isCashDeposit && !isCashWithdraw) {
+        if ((isShared || e.isRepaidBool || e.financeAction==='repay'&&financeRecordForExpense(e.id)?.dailyRepaid!==undefined) && canMarkRepay(e)) {
             let isRepaid = e.isRepaidBool;
             let statusText = isRepaid ? '已還' : '未還';
             let statusColor = isRepaid ? '#4CAF50' : '#ef5350';
@@ -1629,7 +1635,7 @@ window.renderDailyList = function() {
             } else {
                 repayBadge = `
                 <label style="display:inline-flex; align-items:center; gap:4px; cursor:pointer; margin:0 0 0 6px;">
-                    <input type="checkbox" style="width:14px; height:14px; margin:0; cursor:pointer;" ${isRepaid ? 'checked' : ''} onchange="toggleRepayStatus('${e.id}', ${isRepaid})">
+                    <input type="checkbox" style="width:14px; height:14px; margin:0; cursor:pointer;" ${isRepaid ? 'checked' : ''} onchange="this.disabled=true;toggleRepayStatus('${e.id}', ${isRepaid})">
                     <span style="color:${statusColor}; font-weight:bold; font-size:13.5px;">${statusText}</span>
                 </label>`;
             }
@@ -2451,7 +2457,8 @@ window.editExpense = function(id) {
     document.querySelector('input[name="content"]').value = exp.content || '';
     
     // 讀取是否已還款
-    document.getElementById('isRepaidCheckbox').checked = (exp.isRepaidBool);
+    document.getElementById('isRepaidCheckbox').checked = repayBool(exp.isRepaidBool);
+    updateRepayMarker();
 
     let userSel = document.getElementById('user');
     if(exp.user&&!Array.from(userSel.options).some(o=>o.value===exp.user)&&financeOwners().includes(exp.user))userSel.add(new Option(exp.user,exp.user));
@@ -2480,6 +2487,8 @@ window.editExpense = function(id) {
     document.getElementById('submitBtn').innerText = '儲存';
     window.updateFormDropdowns();
     refreshDailyCardSelect(linked?debtKey(linked):'');
+    refreshAmortForm();
+    repayEditSnapshot={id:String(exp.id),checked:fEl('isRepaidCheckbox').checked,fields:dailyRepayFormSnapshot()};
     document.getElementById('addModal').style.display = 'flex';         
 };
 
@@ -2538,6 +2547,7 @@ document.getElementById('expenseForm').onsubmit = async function(e) {
     data.updatedAt = nowTs;
 
     try {
+        if(markOnlyEdit()){await saveRepayMark(docId,data.isRepaid);alert('還款標記已儲存，金額不變。');fEl('addModal').style.display='none';return;}
         if(!formData.get('amount')||!Number.isFinite(Number(formData.get('amount')))||!data.payMethod||!data.user||!data.targetUser||!data.mainCategory||!data.subCategory)throw Error('請填寫金額並選擇所有必填項目。');
         if(data.operation==='add'&&!registeredMoneyOwners().includes(data.user))throw Error('付款人只可選老婆或老公。');
         if(data.operation==='add'&&data.payMethod==='信用卡'&&dailyCardMode()!=='cardSpend')throw Error('信用卡付款請使用一般支出；繳信用卡請選擇銀行或現金。');
@@ -2564,6 +2574,7 @@ document.getElementById('expenseForm').onsubmit = async function(e) {
             if(cardMode==='cardSpend'&&owner!==data.user)throw Error('請選擇付款人名下信用卡。');
             if(cardMode==='cardSpend'&&card.includeInDaily===false&&(!linked||debtKey(linked)!==key))throw Error('此信用卡僅供還款，不可新增刷卡。');
             const rec={id:docId,type:FINANCE_TYPE,ledgerName:LOAN_LEDGER,action:cardMode,owner,payer:data.user,method:data.payMethod,date:data.date,amount:data.amount,memo:data.content||'',debtKind:kind,debtName:name,createdAt:linked?.createdAt??Date.now(),isDeleted:false,updatedAt:linked?.updatedAt||0};
+            if(cardMode==='repay')rec.dailyRepaid=data.isRepaid;
             if(cardMode==='cardSpend')Object.assign(rec,{dailyMain:data.mainCategory,dailySub:data.subCategory,dailyTarget:data.targetUser,dailyProject:data.project||'',dailyRepaid:data.isRepaid,amortMonths:data.amortMonths});
             if(cardMode==='cardSpend')validateCardSpendAllowance(financeRecords(),rec,linked);
             financeEdit=linked||null;try{if(await commitFinanceRecord(rec)===false)return;}finally{financeEdit=null;}
@@ -2574,7 +2585,7 @@ document.getElementById('expenseForm').onsubmit = async function(e) {
             if(!old)throw Error('原始明細已不存在，請重新同步。');
             const remote=await getDoc(doc(db,'expenses',docId));
             if(!remote.exists()||remote.data().isDeleted===true||Number(remote.data().updatedAt||0)!==Number(old.updatedAt||0))throw Error('原始明細已更新，請重新同步。');
-            if(legacyCardAmortEdit()){const keys=['date','type','amount','payMethod','user','targetUser','mainCategory','subCategory','project','content','isRepaid'];if(keys.some(k=>String(data[k]??'')!==String(k==='isRepaid'?(old[k]===true||old[k]==='true'):k==='targetUser'?old[k]||old.user:old[k]??'')))throw Error('歷史刷卡僅可修改攤平月數，其他資料請維持原樣。');const n=data.amortMonths;Object.assign(data,old,{amortMonths:n,operation:'edit',updatedAt:nowTs});}
+            if(legacyCardAmortEdit()){const keys=['date','type','amount','payMethod','user','targetUser','mainCategory','subCategory','project','content'];if(keys.some(k=>String(data[k]??'')!==String(k==='targetUser'?old[k]||old.user:old[k]??'')))throw Error('歷史刷卡僅可修改攤平月數與還款標記，其他資料請維持原樣。');const n=data.amortMonths,mark=data.isRepaid;Object.assign(data,old,{amortMonths:n,isRepaid:mark,operation:'edit',updatedAt:nowTs});}
             const shown=pendingCash||old;
             if(!await reviewChanges(shown,data,financeRecords(),financeRecords(),old,data))return;
             const check=await getDoc(doc(db,'expenses',docId));
@@ -3304,7 +3315,7 @@ function financeViewExpense(r,raw=false){
   return {...financeBaseExpense(r),user:r.owner,targetUser:r.owner,ledgerName:r.ledgerName,mainCategory,subCategory,type};
 }
 function financeDailyExpense(r){
-  if(r.dailyLinkSnapshot&&['buy','sell','repay'].includes(r.action))return financeDailyExpense({...r.dailyLinkSnapshot,id:r.id,updatedAt:r.updatedAt,isDeleted:r.isDeleted});
+  if(r.dailyLinkSnapshot&&['buy','sell','repay'].includes(r.action)){const daily=financeDailyExpense({...r.dailyLinkSnapshot,id:r.id,updatedAt:r.updatedAt,isDeleted:r.isDeleted});return r.action==='repay'&&r.dailyRepaid!==undefined?{...daily,isRepaid:repayBool(r.dailyRepaid)}:daily;}
   if(r.action==='saveAdjust')return null; // 僅更正專款配置；實際銀行／現金餘額不變。
   if(FUND_ACTIONS.includes(r.action))return {...financeBaseExpense(r),ledgerName:'日常帳本',mainCategory:r.action==='rentPay'?'固定支出':NON_EXPENSE_MAIN,subCategory:r.action==='rentPay'?'房租':FIN_ACTION_LABEL[r.action],type:['saveWithdraw','rentRelease'].includes(r.action)?'收入':'支出',targetUser:r.action==='rentPay'?r.dailyTarget||r.owner:r.owner,project:r.dailyProject||'',isRepaid:!!r.dailyRepaid,content:r.memo||''};
   if(LEGACY_FIN_ACTIONS.includes(r.action))return legacyDailyExpense(r);
@@ -3312,7 +3323,7 @@ function financeDailyExpense(r){
   if(r.action==='cardSpend')return {...financeBaseExpense(r),amortMonths:amortMonths(r),ledgerName:'日常帳本',type:'支出',payMethod:'信用卡',user:r.payer,targetUser:r.dailyTarget,mainCategory:r.dailyMain,subCategory:r.dailySub,project:r.dailyProject||'',content:r.memo||'',isRepaid:!!r.dailyRepaid};
   let mainCategory=NON_EXPENSE_MAIN,subCategory=FIN_ACTION_LABEL[r.action];
   if(r.action==='repay'){if(r.debtKind==='信用卡')subCategory='繳信用卡';else{mainCategory='固定支出';subCategory='貸款';}}
-  return {...financeBaseExpense(r),ledgerName:'日常帳本',type:r.action==='sell'?'收入':'支出',mainCategory,subCategory};
+  return {...financeBaseExpense(r),ledgerName:'日常帳本',type:r.action==='sell'?'收入':'支出',mainCategory,subCategory,...(r.action==='repay'&&r.dailyRepaid!==undefined?{isRepaid:repayBool(r.dailyRepaid)}:{})};
 }
 
 function legacyFinanceRecord(item,ts){
@@ -3385,6 +3396,7 @@ function financeFormRecord(){
   const action=fVal('financeAction'),owner=fVal('financeOwner'),date=fVal('financeDate'),cash=CASH_ACTIONS.includes(action),stock=STOCK_ACTIONS.includes(action),id=financeEdit?.id||'fin_'+(globalThis.crypto?.randomUUID?.()||Date.now()+'_'+Math.random().toString(36).slice(2));
   if(!owner||!financeOwners().includes(owner)||!date||date>formatDate(new Date()))throw Error('請選擇持有人與有效日期。');
   const r={id,type:FINANCE_TYPE,ledgerName:stock?STOCK_LEDGER:LOAN_LEDGER,action,owner,date,payer:cash?fVal('financePayer'):owner,method:cash?fVal('financeMethod'):'銀行',memo:fVal('financeMemo').trim(),createdAt:financeEdit?.createdAt??Date.now(),isDeleted:false};
+  if(action==='repay'&&financeEdit?.dailyRepaid!==undefined)r.dailyRepaid=repayBool(financeEdit.dailyRepaid);
   if((!isMoneyOwner(owner)&&owner!==financeEdit?.owner)||(!isMoneyOwner(r.payer)&&r.payer!==financeEdit?.payer))throw Error('金錢交易僅限老婆與老公。');
   if(cash&&(!r.payer||r.payer==='共用'||!['銀行','現金'].includes(r.method)))throw Error('請選擇實際付款／收款人。');
   if(stock){r.stockCode=fVal('financeCode').trim().toUpperCase();if(action==='sell'){const max=sellLimits().get(r.stockCode)?.max||0;if(fNum('financeQty')>max||max<1)throw Error('賣出股數不得超過可賣股數 '+max+' 股。');}r.stockName=fVal('financeName').trim();r.quantity=fNum('financeQty');r.unitPrice=fNum('financePrice');r.fee=fNum('financeFee');r.tax=action==='sell'?fNum('financeTax'):0;if(action==='buy'&&!r.quantity&&!r.unitPrice&&fNum('financeTotalCost')>0){if(!r.stockCode||r.fee<0||r.fee>fNum('financeTotalCost'))throw Error('請填入股票代號及有效總成本。');r.quantity=0;r.unitPrice=0;r.amount=fRound(fNum('financeTotalCost'));r.costOnly=true;return r;}if(!r.stockCode||!Number.isInteger(r.quantity)||r.quantity<=0||!Number.isFinite(r.unitPrice)||r.unitPrice<=0||r.fee<0||r.tax<0||![r.fee,r.tax].every(Number.isFinite))throw Error('請填入股票代號、正確股數、成交價格及費用。');r.amount=fRound(r.quantity*r.unitPrice+(action==='sell'?-r.fee-r.tax:r.fee));if(!Number.isFinite(r.amount)||r.amount<=0)throw Error('交易淨額必須大於 0。');}
@@ -3545,7 +3557,7 @@ function refreshCardSpendGuard(){
  const amount=fEl('expenseForm').querySelector('[name="amount"]'),select=fEl('dailyCardSelect'),note=fEl('cardSpendGuardNote');
  amount.readOnly=false;amount.removeAttribute('max');amount.setCustomValidity('');select.setCustomValidity('');note.hidden=true;note.textContent='';note.classList.remove('credit-guard-error');
  if(dailyCardMode()!=='cardSpend')return;
- if(legacyCardAmortEdit()){amount.readOnly=true;note.textContent='歷史刷卡僅可修改攤平，不影響期初欠款。';note.hidden=false;return;}
+ if(legacyCardAmortEdit()){amount.readOnly=true;note.textContent='歷史刷卡可修改攤平與還款標記，不影響期初欠款。';note.hidden=false;return;}
  const records=financeRecords(),prior=fVal('expenseOperation')==='edit'?financeRecordForExpense(fVal('expenseId')):null;
  const key=select.value,a=cardSpendAllowance(records,key,prior);
  let text='',blocked=false;
@@ -3730,7 +3742,7 @@ function initUnifiedEntryOld(){
   function showInvalid(x){const i=pages.findIndex(list=>list.some(el=>el.contains(x)));if(i>=0){page=i;renderPage();}x.reportValidity();}
   function advance(){if(!active||pendingLedgerWrites||isSyncing)return;const bad=invalid(pages[page]||[]);if(bad){showInvalid(bad);return;}if(page<pages.length-1){page++;renderPage();return;}const all=invalid(pages.flat());if(all){showInvalid(all);return;}const f=form();f.noValidate=true;f.requestSubmit();}
   next.onclick=advance;prev.onclick=()=>{if(page>0&&!pendingLedgerWrites){page--;renderPage();}};
-  body.addEventListener('change',()=>{refreshAmortForm();schedule();});body.addEventListener('input',e=>{if(e.target.id==='amortMonths'||e.target.name==='amount')refreshAmortForm();});body.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.tagName==='INPUT'&&e.target.type!=='checkbox'){e.preventDefault();advance();}});
+  body.addEventListener('change',e=>{if(e.target.id==='isRepaidCheckbox')return;refreshAmortForm();schedule();});body.addEventListener('input',e=>{if(e.target.id==='amortMonths'||e.target.name==='amount')refreshAmortForm();});body.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.tagName==='INPUT'&&e.target.type!=='checkbox'){e.preventDefault();advance();}});
   const resize=()=>{updateViewport();schedule();};window.addEventListener('resize',resize);window.visualViewport?.addEventListener('resize',resize);window.visualViewport?.addEventListener('scroll',resize);
   refresh();
 }
@@ -3764,8 +3776,8 @@ function initUnifiedEntry(){
  flowBar.onclick=e=>{if(e.target.dataset.flow){if(editing()){if(active?.id!=='addModal'||financeRecordForExpense(fVal('expenseId'))||exceptionExpenseData.some(x=>String(x.id)===fVal('expenseId')&&isCashCorrection(x)))return;flow=e.target.dataset.flow;fEl('expenseForm').querySelector('[name=type]').value=flow;flowBar.querySelectorAll('button').forEach(b=>b.classList.toggle('selected',b.dataset.flow===flow));refreshDailyCardSelect();refreshAmortForm();schedule(true);return;}flow=e.target.dataset.flow;setMode('daily')}};quick.onclick=e=>{if(e.target.dataset.mode&&e.target.dataset.mode!==(quickDaily||action()))setMode(e.target.dataset.mode)};kind.onchange=()=>setMode(kind.value);
  const obs=new MutationObserver(refresh);panels.forEach(p=>obs.observe(p,{attributes:true,attributeFilter:['style']}));fEl('entryBack').onclick=()=>{if(pendingLedgerWrites)return;panels.forEach(x=>x.style.display='none');refresh()};
  function invalid(list){for(const u of list)for(const x of fields(u))if(!x.checkValidity())return x;return null}function showBad(x){const i=pages.findIndex(a=>a.some(u=>u.contains(x)));if(i>=0){page=i;show()}x.reportValidity();}
- function advance(){if(!active||pendingLedgerWrites||isSyncing)return;if(!entryDate.checkValidity()){entryDate.reportValidity();return;}fEl(dateIds[active.id]).value=entryDate.value;const bad=invalid(pages[page]||[]);if(bad){showBad(bad);return}if(page<pages.length-1){page++;show();return}const all=invalid(pages.flat());if(all){showBad(all);return}const f=form();f.noValidate=true;f.requestSubmit();}
- next.onclick=advance;prev.onclick=()=>{if(page>0){page--;show()}};body.addEventListener('change',()=>{refreshAmortForm();schedule();});body.addEventListener('input',e=>{if(e.target.id==='amortMonths'||e.target.name==='amount')refreshAmortForm();});body.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.tagName==='INPUT'&&e.target.type!=='checkbox'){e.preventDefault();advance()}});const resize=()=>{viewport();schedule()};window.addEventListener('resize',resize);window.visualViewport?.addEventListener('resize',resize);window.visualViewport?.addEventListener('scroll',resize);
+ function advance(){if(!active||pendingLedgerWrites||isSyncing)return;if(!entryDate.checkValidity()){entryDate.reportValidity();return;}fEl(dateIds[active.id]).value=entryDate.value;if(active.id==='addModal'&&markOnlyEdit()){const f=form();f.noValidate=true;f.requestSubmit();return;}const bad=invalid(pages[page]||[]);if(bad){showBad(bad);return}if(page<pages.length-1){page++;show();return}const all=invalid(pages.flat());if(all){showBad(all);return}const f=form();f.noValidate=true;f.requestSubmit();}
+ next.onclick=advance;prev.onclick=()=>{if(page>0){page--;show()}};body.addEventListener('change',e=>{if(e.target.id==='isRepaidCheckbox')return;refreshAmortForm();schedule();});body.addEventListener('input',e=>{if(e.target.id==='amortMonths'||e.target.name==='amount')refreshAmortForm();});body.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.tagName==='INPUT'&&e.target.type!=='checkbox'){e.preventDefault();advance()}});const resize=()=>{viewport();schedule()};window.addEventListener('resize',resize);window.visualViewport?.addEventListener('resize',resize);window.visualViewport?.addEventListener('scroll',resize);
  fEl('demoTransferForm').onsubmit=lockLedgerWrite(async e=>{e.preventDefault();const payer=fVal('demoTransferPayer'),receiver=fVal('demoTransferReceiver'),from=fVal('demoTransferFrom'),to=fVal('demoTransferTo'),amount=fNum('demoTransferAmount'),date=fVal('demoTransferDate');if(!registeredMoneyOwners().includes(payer)||!registeredMoneyOwners().includes(receiver)||!['銀行','現金'].includes(from)||!['銀行','現金'].includes(to)||!Number.isFinite(amount)||amount<=0||!/^\d{4}-\d{2}-\d{2}$/.test(date))return alert('請填妥轉帳資料。');if(payer===receiver&&from===to)return alert('轉出與轉入帳戶不可相同');const sub=from===to?'轉帳':from==='現金'?'現金存入':'現金轉出',id='transfer_'+(globalThis.crypto?.randomUUID?.()||Date.now()+'_'+Math.random().toString(36).slice(2)),ts=getSyncTimestamp(),r={id,date,type:'支出',amount,payMethod:from,user:payer,targetUser:receiver,mainCategory:NON_EXPENSE_MAIN,subCategory:sub,project:'',content:fVal('demoTransferMemo'),ledgerName:'日常帳本',isRepaid:false,updatedAt:ts,isDeleted:false};try{const batch=writeBatch(db);batch.set(doc(db,'expenses',id),r);batch.set(doc(db,'manageData',SYNC_META_DOC_ID),{id:SYNC_META_DOC_ID,type:SYNC_META_TYPE,expenseUpdatedAt:ts},{merge:true});await batch.commit();rawExpensesList.push(r);saveCurrentCache('日常帳本');processAndRenderAll();fEl('demoTransferModal').style.display='none';}catch(err){alert('轉帳失敗：'+err.message);}});refresh();
 }
 
