@@ -4143,7 +4143,7 @@ window.deleteItem=async function(type,id){
  const local=appData[type].find(x=>String(x.id)===String(id));if(!local)return alert('找不到分類。');
  const isMain=type==='大分類',main=isMain?local.name:local.parentName,sub=isMain?null:local.name;
  if(local.builtin||isBuiltinStockCategory(id)||v23ProtectedCategory(main,sub))return alert('此為帳本必要分類，不能刪除，以免破壞連動。');
- if(!confirm(`檢查並刪除未使用的${isMain?'大項目（含其小項目）':'小項目'}「${isMain?main:main+'／'+sub}」？\n仍有歷史明細或連動引用時將停止，不修改任何交易。`))return;
+ if(!await customConfirm(`檢查並刪除未使用的${isMain?'大項目（含其小項目）':'小項目'}「${isMain?main:main+'／'+sub}」？\n仍有歷史明細或連動引用時將停止，不修改任何交易。`))return;
  return lockLedgerWrite(async()=>{try{
   const start=await readSyncMeta();const ref=doc(db,'manageData',String(id)),snap=await getDoc(ref);if(!snap.exists())throw Error('分類已被其他裝置刪除，請同步後再試。');const live=snap.data();if(live.type!==type||live.name!==local.name||(!isMain&&live.parentName!==main))throw Error('分類已變更，請同步後再試。');
   const scope=e=>!live.ledgerName||e.ledgerName===live.ledgerName;
