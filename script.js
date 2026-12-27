@@ -1,3 +1,4 @@
+window.customConfirm=function(msg){return new Promise(res=>{const d=document.getElementById('customConfirm');document.getElementById('customConfirmText').textContent=msg;d.style.display='flex';const done=v=>{d.style.display='none';res(v)};document.getElementById('customConfirmOk').onclick=()=>done(true);document.getElementById('customConfirmCancel').onclick=()=>done(false);});};
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-app.js";
 import { 
     getFirestore, collection, getDocs as firestoreGetDocs, getDoc as firestoreGetDoc, doc, setDoc, deleteDoc, query, where, writeBatch 
@@ -2495,7 +2496,7 @@ window.editExpense = function(id) {
 window.deleteExpense = async function(id) {
     const linked=financeRecordForExpense(id);if(linked?.action==='saveAdjust'&&!linked.reviewPending)return alert('已完成的存款校正請另建校正，不直接刪除歷史。');if(linked)return deleteFinanceRecord(linked);
     if(String(id).startsWith('fin_'))return alert('連動資料尚未同步，請重新整理。');
-    if(!confirm('確定要永久刪除這筆明細嗎？')) return;
+    if(!await customConfirm('確定要永久刪除這筆明細嗎？')) return;
 
     const currentLedger = document.getElementById('globalLedgerSelect').value;
     const nowTs = getSyncTimestamp();
@@ -3490,7 +3491,7 @@ async function commitFinanceRecord(r,remove=false,correctionConversion=null){
   processAndRenderAll();return true;
 }
 async function saveFinanceForm(e){e.preventDefault();const btn=fEl('financeSave');if(btn.disabled)return;btn.disabled=true;try{const r=financeFormRecord();if(financeEdit)r.updatedAt=financeEdit.updatedAt;if(await commitFinanceRecord(r)===false)return;fEl('financeModal').style.display='none';financeEdit=null;alert('交易已儲存，依確認選擇更新相關帳本。');}catch(err){alert('無法儲存：'+err.message);}finally{btn.disabled=false;}}
-async function deleteFinanceRecord(r){if(!confirm('刪除這筆連動交易？日常帳本的對應款項也會一併移除，持股、欠款或專款餘額將重新計算。'))return;try{financeEdit=null;await commitFinanceRecord(r,true);alert('連動交易已刪除。');}catch(err){alert('刪除失敗：'+err.message);}}
+async function deleteFinanceRecord(r){if(!await customConfirm('刪除這筆連動交易？日常帳本的對應款項也會一併移除，持股、欠款或專款餘額將重新計算。'))return;try{financeEdit=null;await commitFinanceRecord(r,true);alert('連動交易已刪除。');}catch(err){alert('刪除失敗：'+err.message);}}
 function renderFinancePanel(){
   const el=fEl('financePanel');if(!el||!isFinanceLedger())return;
   const cardPage=!isStockLedger()&&fEl('page-finance-extra').classList.contains('active');
