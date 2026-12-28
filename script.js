@@ -2443,7 +2443,7 @@ window.quickAdd = async function(type) {
 };
 
 window.editExpense = function(id) {
-    const linked=financeRecordForExpense(id);if(linked&&linked.action!=='cardSpend'){if(linked.dailyLinkSnapshot&&!confirm('此筆日常明細先前選擇不連動。開啟金融主交易編輯，可在確認畫面恢復連動。是否繼續？'))return;return openFinanceForm(linked.action,linked);}if(linked&&isFinanceLedger())return alert('請在日常帳本的原始消費明細編輯刷卡紀錄。');
+    const linked=financeRecordForExpense(id);if(linked&&linked.action==='rentPay'&&!isFinanceLedger()){/* 房租編輯直接用一般支出畫面 */}else if(linked&&linked.action!=='cardSpend'){if(linked.dailyLinkSnapshot&&!confirm('此筆日常明細先前選擇不連動。開啟金融主交易編輯，可在確認畫面恢復連動。是否繼續？'))return;return openFinanceForm(linked.action,linked);}if(linked&&isFinanceLedger())return alert('請在日常帳本的原始消費明細編輯刷卡紀錄。');
     if(!linked&&String(id).startsWith('fin_'))return alert('連動資料尚未同步，請重新整理。');
     let exp = validExpenseData.find(e => e.id.toString() === id.toString()) || exceptionExpenseData.find(e => e.id.toString() === id.toString());
     if(!exp) return;
@@ -2559,8 +2559,14 @@ document.getElementById('expenseForm').onsubmit = async function(e) {
         if(pendingCash&&(data.user!==pendingCash.user||data.payMethod!==pendingCash.payMethod))throw Error('待校正差額須保留原付款人與帳戶；若涉及其他帳戶，請編輯相關連動紀錄。');
         if(pendingCash&&(data.payMethod==='信用卡'||data.subCategory==='貸款'||data.subCategory==='繳信用卡'||data.subCategory==='房租'))throw Error('此項涉及連動，請先在異常頁核對相關交易，或使用連動新增，再確認剩餘差額。');
         const cardMode=dailyCardMode();
-        if(currentLedger==='日常帳本'&&data.operation==='add'&&data.type==='支出'&&data.mainCategory==='固定支出'&&data.subCategory==='房租'&&['現金','銀行'].includes(data.payMethod)){
-          const r={id:'fin_'+docId,type:FINANCE_TYPE,ledgerName:'日常帳本',action:'rentPay',owner:data.user,payer:data.user,method:data.payMethod,date:data.date,amount:data.amount,memo:data.content||'',dailyTarget:data.targetUser,dailyProject:data.project||'',dailyRepaid:data.isRepaid,createdAt:Date.now(),updatedAt:0,isDeleted:false};validateFund(r);await commitFinanceRecord(r);alert('房租已儲存，直接扣除付款人'+data.payMethod+'。');fEl('addModal').style.display='none';return;
+        if(currentLedger==='日常帳本'&&data.operation==='edit'&&linked?.action==='rentPay'&&!(data.type==='支出'&&data.mainCategory==='固定支出'&&data.subCategory==='房租')){
+          const copy={...data,id:String(Date.now()),operation:'add',amortMonths:1};delete copy.financeId;delete copy.financeAction;
+          await Promise.all([setDoc(doc(db,"expenses",copy.id),copy),updateSyncMeta('expense',nowTs)]);
+          financeEdit=null;await commitFinanceRecord(linked,true);
+          alert('已儲存。');fEl('addModal').style.display='none';return;
+        }
+        if(currentLedger==='日常帳本'&&(data.operation==='add'||linked?.action==='rentPay')&&data.type==='支出'&&data.mainCategory==='固定支出'&&data.subCategory==='房租'&&['現金','銀行'].includes(data.payMethod)){
+          const r={id:linked?.action==='rentPay'?linked.id:'fin_'+docId,type:FINANCE_TYPE,ledgerName:'日常帳本',action:'rentPay',owner:data.user,payer:data.user,method:data.payMethod,date:data.date,amount:data.amount,memo:data.content||'',dailyTarget:data.targetUser,dailyProject:data.project||'',dailyRepaid:data.isRepaid,createdAt:linked?.createdAt??Date.now(),updatedAt:linked?.updatedAt||0,isDeleted:false};validateFund(r);financeEdit=linked?.action==='rentPay'?linked:null;try{if(await commitFinanceRecord(r)===false)return;}finally{financeEdit=null;}alert('房租已儲存，直接扣除付款人'+data.payMethod+'。');fEl('addModal').style.display='none';return;
         }
         if(currentLedger==='日常帳本'&&data.mainCategory===NON_EXPENSE_MAIN&&['存入存款','取出存款','預留房租','解除房租預留'].includes(data.subCategory))throw Error('請使用資金專用按鈕登記，才會同步金額。');
         if(currentLedger==='日常帳本'&&(cardMode||linked?.action==='cardSpend')&&!legacyCardAmortEdit()){
